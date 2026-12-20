@@ -1,0 +1,90 @@
+/* ==========================================================================
+   MAKE BRAND  ·  make-brand.css   (v1.0)
+   One stylesheet for every Make site. Tailwind CSS v4.
+   Usage (in your app's index.css):
+       @import "tailwindcss";
+       @import "./make-brand.css";
+   ========================================================================== */
+
+/* Class-based dark mode: <html class="dark"> (see react/theme.tsx) */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* ---- Fonts ---- */
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* ---- Brand colours (semantic names) ---- */
+  --color-make:        #4f46e5;  /* primary  = Tailwind indigo-600  */
+  --color-make-hover:  #4338ca;  /* hover    = indigo-700           */
+  --color-make-soft:   #eef2ff;  /* tint bg  = indigo-50            */
+  --color-make-ring:   #6366f1;  /* focus    = indigo-500           */
+  --color-make-violet: #7c3aed;  /* gradient middle = violet-600    */
+  --color-make-pink:   #db2777;  /* gradient end    = pink-600      */
+  --color-make-spark:  #fbbf24;  /* tiny highlight  = amber-400     */
+}
+
+/* ---- Base ---- */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html, body { max-width: 100%; overflow-x: hidden; overflow-x: clip; }
+body {
+  font-family: var(--font-sans);
+  background-color: #f8fafc;           /* slate-50  */
+  color: #0f172a;                      /* slate-900 */
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+}
+.dark body { background-color: #020617; color: #f1f5f9; }   /* slate-950 / slate-100 */
+.dark { color-scheme: dark; }
+::selection { background: #6366f1; color: #fff; }
+.min-h-screen { min-height: 100vh; min-height: 100dvh; }
+pre { max-width: 100%; overflow-x: auto; }
+
+/* ---- Brand gradient ---- */
+.make-gradient       { background-image: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #db2777 100%); }
+.make-gradient-text  { background-image: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #db2777 100%);
+                       -webkit-background-clip: text; background-clip: text; color: transparent; }
+.make-gradient-soft  { background-image: linear-gradient(135deg, rgb(99 102 241 / .10), rgb(124 58 237 / .08), rgb(219 39 119 / .10)); }
+.dark .make-gradient-soft { background-image: linear-gradient(135deg, rgb(99 102 241 / .18), rgb(124 58 237 / .14), rgb(219 39 119 / .16)); }
+
+/* ---- Components (use these, don't re-invent) ---- */
+.make-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  height: 2.5rem; padding: 0 1rem; border-radius: .75rem;      /* rounded-xl */
+  font-weight: 600; font-size: .875rem; transition: all .15s ease; cursor: pointer;
+}
+.make-btn:focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; }
+.make-btn:disabled { opacity: .5; cursor: not-allowed; }
+.make-btn-primary { background: #4f46e5; color: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+.make-btn-primary:hover:not(:disabled) { background: #4338ca; }
+.make-btn-gradient { background-image: linear-gradient(135deg, #4f46e5, #7c3aed 55%, #db2777); color: #fff; }
+.make-btn-gradient:hover:not(:disabled) { filter: brightness(1.08); }
+.make-btn-secondary { background: #fff; color: #334155; border: 1px solid #e2e8f0; }
+.make-btn-secondary:hover:not(:disabled) { background: #f8fafc; color: #4f46e5; }
+.dark .make-btn-secondary { background: #1e293b; color: #cbd5e1; border-color: #334155; }
+.dark .make-btn-secondary:hover:not(:disabled) { background: #334155; color: #fff; }
+.make-btn-ghost { color: #475569; }
+.make-btn-ghost:hover:not(:disabled) { background: #f1f5f9; }
+.dark .make-btn-ghost { color: #cbd5e1; }
+.dark .make-btn-ghost:hover:not(:disabled) { background: #1e293b; }
+
+.make-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 1px 2px rgb(15 23 42 / .04); }
+.dark .make-card { background: #0f172a; border-color: #1e293b; }
+
+.make-input {
+  width: 100%; height: 2.5rem; padding: 0 .875rem; border-radius: .75rem;
+  background: #fff; border: 1px solid #cbd5e1; color: #0f172a; font-size: .875rem;
+}
+.make-input::placeholder { color: #94a3b8; }
+.make-input:focus { outline: none; border-color: #6366f1; box-shadow: 0 0 0 3px rgb(99 102 241 / .25); }
+.dark .make-input { background: #0f172a; border-color: #334155; color: #f1f5f9; }
+
+.make-chip {
+  display: inline-flex; align-items: center; gap: .375rem; padding: .125rem .625rem;
+  border-radius: 9999px; font-size: .75rem; font-weight: 600;
+  background: #eef2ff; color: #4338ca;
+}
+.dark .make-chip { background: rgb(99 102 241 / .16); color: #a5b4fc; }
+
+/* ---- Motion: respect users ---- */
+@media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

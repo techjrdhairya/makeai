@@ -1,0 +1,2 @@
+{ "name": "makeai-server", "private": true, "type": "module", "scripts": { "start": "node server.js" },
+  "dependencies": { "cors": "^2.8.5", "express": "^4.21.0", "express-rate-limit": "^7.4.0", "firebase-admin": "^13.0.0" } }

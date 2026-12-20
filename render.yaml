@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: makeai-api
+    runtime: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - { key: GEMINI_API_KEY, sync: false }
+      - { key: FIREBASE_SERVICE_ACCOUNT, sync: false }
+      - { key: ORIGIN, sync: false }
+      - { key: GEMINI_MODEL, value: gemini-2.5-flash }
