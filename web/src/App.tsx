@@ -1,119 +1,80 @@
-import { useEffect } from 'react';
-import { BookOpen, Link2, MessageSquareText, Pencil, ShieldCheck, Smartphone } from 'lucide-react';
+import { ComponentType, useEffect } from 'react';
+import { Home as HomeIcon, LayoutGrid, MessagesSquare, PlusCircle } from 'lucide-react';
 import { ThemeToggle } from './theme';
 import { Logo } from './logo';
-import { Builder } from './Builder';
 import { Chat } from './Chat';
 import { Dashboard } from './Dashboard';
 import { ErrorBoundary } from './ErrorBoundary';
 import { useAuth } from './auth';
-import { signInGoogle, signOutUser } from './firebase';
+import { signOutUser } from './firebase';
 import { startKeepAlive } from './api';
 import { Link, useLocation } from './router';
+import { About, CreatePage, Features, Help, Home, Privacy, SignIn, Templates, Terms } from './pages';
 
-function Header() {
+const ROUTES: Record<string, ComponentType> = { '': Home, create: CreatePage, templates: Templates, features: Features, help: Help, about: About, privacy: Privacy, terms: Terms, signin: SignIn, dashboard: Dashboard };
+const NAV = [['/create', 'Create'], ['/templates', 'Templates'], ['/features', 'Features'], ['/help', 'Help']];
+
+function Header({ path }: { path: string }) {
   const { user } = useAuth();
   return (
     <header className="sticky top-0 z-40 bg-white/85 dark:bg-slate-950/85 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800">
       <div className="max-w-5xl mx-auto px-4 h-14 sm:h-16 flex items-center gap-2 sm:gap-3">
         <Link to="/" className="shrink-0"><Logo className="h-8 w-8" /></Link>
-        <nav className="flex-1 flex justify-end sm:justify-start sm:ml-4 gap-1">
-          <Link to="/#create" className="make-btn make-btn-ghost hidden sm:inline-flex">Create</Link>
-          <Link to="/dashboard" className="make-btn make-btn-ghost">My chatbots</Link>
+        <nav className="flex-1 hidden md:flex gap-1 ml-4">
+          {NAV.map(([to, label]) => <Link key={to} to={to} className={`make-btn make-btn-ghost ${path === to.slice(1) ? '!bg-indigo-50 !text-indigo-700 dark:!bg-indigo-500/15 dark:!text-indigo-300' : ''}`}>{label}</Link>)}
         </nav>
+        <div className="flex-1 md:hidden" />
+        <Link to="/dashboard" className="make-btn make-btn-ghost hidden sm:inline-flex">My chatbots</Link>
         <ThemeToggle />
-        {user ? (
-          <button className="make-btn make-btn-secondary" onClick={() => signOutUser()} title={user.email ?? ''}>Sign out</button>
-        ) : (
-          <button className="make-btn make-btn-primary" onClick={() => signInGoogle().catch(() => {})}>Sign in</button>
-        )}
+        {user ? <button className="make-btn make-btn-secondary" onClick={() => signOutUser()} title={user.email ?? ''}>Sign out</button>
+              : <Link to="/signin" className="make-btn make-btn-primary">Sign in</Link>}
       </div>
     </header>
   );
 }
 
-const steps = [
-  { Icon: Pencil, t: 'Name it', d: 'Give your chatbot a name and pick its link.' },
-  { Icon: BookOpen, t: 'Add your content', d: 'Paste your FAQs, product info or notes. That is all it knows.' },
-  { Icon: Link2, t: 'Publish', d: 'Share the link. Anyone can chat with it, no account needed.' },
-];
-const features = [
-  { Icon: ShieldCheck, t: 'Answers only from your content', d: 'If it is not in your text, the chatbot says it does not know.' },
-  { Icon: Link2, t: 'Your own link', d: 'Every chatbot lives at its own short address, like makeai.com/good.' },
-  { Icon: Smartphone, t: 'Works on any device', d: 'A clean chat page that fits phones, tablets and desktops.' },
-  { Icon: Pencil, t: 'Edit any time', d: 'Sign in to update the content or delete a chatbot whenever you like.' },
-  { Icon: MessageSquareText, t: 'No sign-up to start', d: 'Create your first chatbot right now. Sign in later to keep it safe.' },
-  { Icon: BookOpen, t: 'Light and dark', d: 'Matches your device theme, like every Make product.' },
-];
-
-function Home() {
-  useEffect(() => { document.title = 'MakeAI · Make a chatbot from your content'; if (location.hash === '#create') setTimeout(() => document.getElementById('create')?.scrollIntoView(), 50); }, []);
+function MobileNav({ path }: { path: string }) {
+  const items = [['/', 'Home', HomeIcon], ['/create', 'Create', PlusCircle], ['/templates', 'Templates', LayoutGrid], ['/dashboard', 'My chatbots', MessagesSquare]] as const;
   return (
-    <>
-      <section className="make-gradient-soft">
-        <div className="max-w-5xl mx-auto px-4 pt-14 pb-16 text-center">
-          <span className="make-chip">New · Make your own AI chatbot</span>
-          <h1 className="mt-4 text-4xl sm:text-6xl font-extrabold tracking-tight">Turn your content into a <span className="make-gradient-text">chatbot</span></h1>
-          <p className="mt-4 text-lg text-slate-600 dark:text-slate-300 max-w-xl mx-auto">Name it, paste what it should know, and publish it to its own link in under a minute.</p>
-          <a href="#create" className="make-btn make-btn-gradient mt-7 h-12 px-6 text-base" onClick={e => { e.preventDefault(); document.getElementById('create')?.scrollIntoView({ behavior: 'smooth' }); }}>Create your chatbot</a>
-        </div>
-      </section>
-      <section className="max-w-5xl mx-auto px-4 py-14">
-        <h2 className="text-2xl font-extrabold tracking-tight text-center">How it works</h2>
-        <div className="grid sm:grid-cols-3 gap-4 mt-8">
-          {steps.map(({ Icon, t, d }, i) => (
-            <div key={t} className="make-card p-5">
-              <div className="h-10 w-10 rounded-xl make-gradient text-white grid place-items-center"><Icon className="h-5 w-5" /></div>
-              <h3 className="font-bold mt-3">{i + 1}. {t}</h3><p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{d}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-      <section id="create" className="max-w-2xl mx-auto px-4 pb-14 scroll-mt-20">
-        <h2 className="text-2xl font-extrabold tracking-tight text-center mb-6">Create your chatbot</h2>
-        <Builder />
-      </section>
-      <section className="max-w-5xl mx-auto px-4 pb-16">
-        <h2 className="text-2xl font-extrabold tracking-tight text-center">Why MakeAI</h2>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-8">
-          {features.map(({ Icon, t, d }) => (
-            <div key={t} className="make-card p-5">
-              <Icon className="h-5 w-5 text-indigo-600 dark:text-indigo-300" />
-              <h3 className="font-bold mt-2">{t}</h3><p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{d}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-    </>
+    <nav className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-950/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 grid grid-cols-4" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+      {items.map(([to, label, Icon]) => { const active = to === '/' ? path === '' : path === to.slice(1);
+        return <Link key={to} to={to} className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold ${active ? 'text-indigo-600 dark:text-indigo-300' : 'text-slate-500'}`}><Icon className="h-5 w-5" />{label}</Link>; })}
+    </nav>
   );
 }
 
 function Footer() {
+  const col = (title: string, links: [string, string][]) => (
+    <div><h4 className="font-bold text-sm text-slate-900 dark:text-white">{title}</h4><ul className="mt-3 space-y-2 text-sm text-slate-500">
+      {links.map(([to, l]) => <li key={to}>{to.startsWith('http') ? <a className="hover:text-indigo-600" href={to}>{l}</a> : <Link to={to} className="hover:text-indigo-600">{l}</Link>}</li>)}</ul></div>);
   return (
-    <footer className="border-t border-slate-200 dark:border-slate-800 mt-auto">
-      <div className="max-w-5xl mx-auto px-4 py-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-slate-500">
-        <Logo className="h-7 w-7" />
-        <p>Part of the Make family · <a className="hover:text-indigo-600" href="https://maketransfer.web.app">MakeTransfer</a></p>
-        <p>© {new Date().getFullYear()} Make</p>
+    <footer className="border-t border-slate-200 dark:border-slate-800 mt-auto pb-16 sm:pb-0">
+      <div className="max-w-5xl mx-auto px-4 py-10 grid grid-cols-2 sm:grid-cols-4 gap-8">
+        <div className="col-span-2 sm:col-span-1"><Logo className="h-8 w-8" /><p className="text-sm text-slate-500 mt-3">Make a chatbot from your own content.</p></div>
+        {col('Product', [['/create', 'Create'], ['/templates', 'Templates'], ['/features', 'Features'], ['/dashboard', 'My chatbots']])}
+        {col('Support', [['/help', 'Help'], ['/about', 'About'], ['/privacy', 'Privacy'], ['/terms', 'Terms']])}
+        {col('Make family', [['https://maketransfer.web.app', 'MakeTransfer']])}
       </div>
+      <p className="text-center text-xs text-slate-500 pb-6">© {new Date().getFullYear()} Make · Part of the Make family</p>
     </footer>
   );
 }
 
 export default function App() {
-  const loc = useLocation();
-  const path = decodeURIComponent(loc.split(/[?#]/)[0].replace(/^\/+|\/+$/g, ''));
+  const loc = useLocation(); const [p, q] = loc.split('?');
+  const path = decodeURIComponent(p.replace(/^\/+|\/+$/g, ''));
+  const embed = new URLSearchParams(q || '').get('embed') === '1';
   useEffect(() => startKeepAlive(), []);
-  const isChat = path !== '' && path !== 'dashboard';
+  const Page = ROUTES[path]; const isChat = path !== '' && !Page;
+  if (embed && isChat) return <div className="p-3"><ErrorBoundary key={path}><Chat slug={path} embed /></ErrorBoundary></div>;
   return (
     <div className="min-h-screen flex flex-col">
-      <Header />
-      <main className="flex-1">
-        <ErrorBoundary key={path}>
-          {path === '' ? <Home /> : path === 'dashboard' ? <Dashboard /> : <Chat slug={path} />}
-        </ErrorBoundary>
+      <Header path={path} />
+      <main className={`flex-1 ${isChat ? '' : 'pb-16 sm:pb-0'}`}>
+        <ErrorBoundary key={path}>{Page ? <Page /> : <Chat slug={path} />}</ErrorBoundary>
       </main>
       {!isChat && <Footer />}
+      {!isChat && <MobileNav path={path} />}
     </div>
   );
 }

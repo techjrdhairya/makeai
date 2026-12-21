@@ -1,23 +1,34 @@
 # MakeAI
+Make chatbots from your own content and publish them at `makeai.com/<name>`. Part of the Make family.
 
-Make chatbots from your own content and publish them at `makeai.com/<name>`.
+    Browser -> Firebase Hosting (static site, web/)
+            -> Render free web service (Express API, server/)
+            -> Firestore (bots) + Firebase Auth (Google sign-in) + Gemini API (answers)
 
-- `web/`    React + Tailwind v4 frontend using the Make Brand Kit → **Firebase Hosting**
-- `server/` Express API (bots in Firestore, chat via Gemini API) → **Render**
+## Run locally
+    npm run install:all
+    cd server && cp .env.example .env   # fill in, then: node --env-file=.env server.js
+    cd web && echo VITE_API_BASE_URL=http://localhost:8787 > .env.local && npm run dev
 
-## Local run
-```
-cd server && npm i && cp .env.example .env   # fill it in, then: node --env-file=.env server.js
-cd web && npm i && cp .env.example .env && npm run dev
-```
+## Deploy (same steps as MakeTransfer)
+1. **Backend**: push to Git. Render > New > Blueprint (reads `render.yaml`). Env vars: `GEMINI_API_KEY`,
+   `FIREBASE_SERVICE_ACCOUNT` (key JSON of the SAME Firebase project as `web/src/firebase-config.json`), `ORIGIN`
+   (site URLs, comma separated, e.g. `https://makeai.web.app,https://makeai.com`).
+   If your Render URL is not `https://makeai-api.onrender.com`, edit `web/.env.production`.
+2. **Auth**: Firebase console > Authentication > Sign-in method > enable Google; Settings > Authorized domains > add
+   your `*.web.app` domain and `makeai.com`.
+3. **Site**: Firebase project `makebytechd`, hosting site `makeai` (https://makeai.web.app). `npm run deploy:web` builds `web/` and deploys to it.
+   First time only: `firebase hosting:sites:create makeai --project makebytechd` (skip if it exists).
+   Auth > Authorized domains must include `makeai.web.app` (and `makeai.firebaseapp.com` if you use it).
+4. **Domain**: Firebase console > Hosting > Add custom domain > makeai.com.
 
-## Deploy
-1. **Firebase**: create a project, enable Firestore (production mode, no client rules needed, only the server touches it).
-   Project settings → Service accounts → Generate key → paste the JSON (one line) into `FIREBASE_SERVICE_ACCOUNT`.
-2. **Render**: New → Blueprint → this repo (uses `render.yaml`). Set the 3 secret env vars. `ORIGIN` = your site URL(s).
-3. **Frontend**: in `web/.env` set `VITE_API_URL=https://makeai-api.onrender.com`, then
-   `cd web && npm run build && cd .. && npx firebase-tools deploy --only hosting`.
-4. **Domain**: Firebase console → Hosting → Add custom domain → `makeai.com`.
+## Notes
+- `web/src/firebase-config.json` is MakeTransfer's public web config (project `makebytechd`). Replace it if MakeAI uses another project.
+- Render free services sleep after ~15 min idle. The server pings itself and the site pings it while a tab is open.
+  The free plan has ~750 instance hours per month shared by ALL your free Render services.
+- Slugs like `dashboard`, `api`, `edit`, `signin` are reserved (see `server/server.js`).
+- Next: file upload (PDF/TXT) stored in Backblaze B2, so chatbots can learn from documents.
 
-`makeai.com/good` works because Firebase rewrites every path to `index.html`; the app reads the path as the chatbot name.
-Reserved words (`api`, `login`, `dashboard`…) are blocked in `server/server.js` so they stay free for site pages.
+## Pages
+`/` home · `/create` · `/templates` · `/features` · `/help` (has a connection check) · `/about` · `/privacy` · `/terms` · `/signin` · `/dashboard` · `/<name>` chatbot · `/<name>?embed=1` embeddable chat.
+If chats fail, open `https://YOUR-API.onrender.com/api/diag` in a browser: it shows whether the database and Gemini key are set.

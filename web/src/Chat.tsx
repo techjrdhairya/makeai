@@ -5,7 +5,7 @@ import { Link } from './router';
 
 type Msg = { role: 'user' | 'assistant'; content: string; error?: boolean };
 
-export function Chat({ slug }: { slug: string }) {
+export function Chat({ slug, embed = false }: { slug: string; embed?: boolean }) {
   const [bot, setBot] = useState<{ name: string; greeting: string } | null>(null);
   const [state, setState] = useState<'loading' | 'ok' | 'missing' | 'offline'>('loading');
   const [msgs, setMsgs] = useState<Msg[]>([]); const [text, setText] = useState(''); const [busy, setBusy] = useState(false);
@@ -45,7 +45,7 @@ export function Chat({ slug }: { slug: string }) {
   );
   return (
     <div className="max-w-2xl mx-auto px-3 sm:px-4 py-3">
-      <div className="make-card flex flex-col h-[calc(100dvh-7.5rem)]">
+      <div className={`make-card flex flex-col ${embed ? 'h-[calc(100dvh-1.5rem)]' : 'h-[calc(100dvh-7.5rem)]'}`}>
         <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2.5">
           <span className="h-8 w-8 rounded-xl make-gradient grid place-items-center text-white text-sm font-extrabold">{bot.name.slice(0, 1).toUpperCase()}</span>
           <span className="font-bold truncate">{bot.name}</span>

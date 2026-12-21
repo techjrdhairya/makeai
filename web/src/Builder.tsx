@@ -5,9 +5,9 @@ import { Link, go } from './router';
 
 export type BotForm = { slug: string; name: string; content: string; greeting: string };
 
-export function Builder({ edit }: { edit?: BotForm }) {
-  const [name, setName] = useState(edit?.name ?? ''); const [slug, setSlug] = useState(''); const [touched, setTouched] = useState(false);
-  const [content, setContent] = useState(edit?.content ?? ''); const [greeting, setGreeting] = useState(edit?.greeting ?? '');
+export function Builder({ edit, initial }: { edit?: BotForm; initial?: Partial<BotForm> }) {
+  const [name, setName] = useState(edit?.name ?? initial?.name ?? ''); const [slug, setSlug] = useState(''); const [touched, setTouched] = useState(false);
+  const [content, setContent] = useState(edit?.content ?? initial?.content ?? ''); const [greeting, setGreeting] = useState(edit?.greeting ?? initial?.greeting ?? '');
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [done, setDone] = useState(''); const [copied, setCopied] = useState(false);
   const [free, setFree] = useState<boolean | null>(null);
   const finalSlug = edit ? edit.slug : touched ? slug : slugify(name);

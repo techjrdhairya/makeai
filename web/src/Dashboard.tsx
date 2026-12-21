@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Copy, ExternalLink, Pencil, Trash2, Check } from 'lucide-react';
+import { Code2, Copy, ExternalLink, Pencil, Trash2, Check } from 'lucide-react';
 import { api } from './api';
 import { useAuth } from './auth';
 import { signInGoogle } from './firebase';
@@ -41,11 +41,11 @@ export function Dashboard() {
     <div className="max-w-3xl mx-auto px-4 py-8">
       <div className="flex items-center justify-between mb-5">
         <h1 className="text-2xl font-extrabold tracking-tight">My chatbots</h1>
-        <Link to="/#create" className="make-btn make-btn-primary">New chatbot</Link>
+        <Link to="/create" className="make-btn make-btn-primary">New chatbot</Link>
       </div>
       {err && <p className="text-sm text-rose-600 mb-3" role="alert">{err}</p>}
       {rows === null && !err && <p className="text-slate-500">Loading…</p>}
-      {rows?.length === 0 && <div className="make-card p-8 text-center text-slate-500">No chatbots yet. <Link to="/#create" className="text-indigo-600 font-semibold">Create your first one</Link>.</div>}
+      {rows?.length === 0 && <div className="make-card p-8 text-center text-slate-500">No chatbots yet. <Link to="/create" className="text-indigo-600 font-semibold">Create your first one</Link>.</div>}
       <div className="space-y-3">
         {rows?.map(r => (
           <div key={r.slug} className="make-card p-4 flex flex-wrap items-center gap-3">
@@ -61,6 +61,7 @@ export function Dashboard() {
               <div className="flex gap-1.5">
                 <Link to={`/${r.slug}`} className="make-btn make-btn-ghost px-2.5" ><ExternalLink className="h-4 w-4" /><span className="sr-only">Open</span></Link>
                 <button className="make-btn make-btn-ghost px-2.5" aria-label="Copy link" onClick={() => { navigator.clipboard?.writeText(`${location.origin}/${r.slug}`); setCopied(r.slug); }}>{copied === r.slug ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}</button>
+                <button className="make-btn make-btn-ghost px-2.5" aria-label="Copy embed code" title="Copy embed code" onClick={() => { navigator.clipboard?.writeText(`<iframe src="${location.origin}/${r.slug}?embed=1" width="400" height="600" style="border:0;border-radius:16px"></iframe>`); setCopied('e' + r.slug); }}>{copied === 'e' + r.slug ? <Check className="h-4 w-4" /> : <Code2 className="h-4 w-4" />}</button>
                 <Link to={`/dashboard?edit=${r.slug}`} className="make-btn make-btn-ghost px-2.5"><Pencil className="h-4 w-4" /><span className="sr-only">Edit</span></Link>
                 <button className="make-btn make-btn-ghost px-2.5 text-rose-600" aria-label="Delete" onClick={() => setConfirm(r.slug)}><Trash2 className="h-4 w-4" /></button>
               </div>

@@ -2,5 +2,5 @@
   "scripts": {
     "install:all": "npm --prefix web install && npm --prefix server install",
     "build:web": "npm --prefix web run build",
-    "deploy:web": "npm run build:web && firebase deploy --only hosting"
+    "deploy:web": "npm run build:web && firebase deploy --only hosting:makeai --project makebytechd"
   } }

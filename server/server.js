@@ -4,14 +4,17 @@ import rateLimit from 'express-rate-limit';
 import admin from 'firebase-admin';
 import crypto from 'node:crypto';
 
-admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
+let sa;
+try { sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT); sa.private_key = sa.private_key?.replace(/\\n/g, '\n'); }
+catch (e) { console.error('FIREBASE_SERVICE_ACCOUNT is missing or is not valid JSON:', e.message); process.exit(1); }
+admin.initializeApp({ credential: admin.credential.cert(sa) });
 const bots = admin.firestore().collection('bots');
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);   // Express 4 does not catch async errors
 const fail = (res, code, error) => res.status(code).json({ error });
 process.on('unhandledRejection', e => console.error('unhandledRejection', e));
 
-const RESERVED = new Set(['api', 'app', 'login', 'signin', 'signup', 'dashboard', 'edit', 'admin', 'new', 'pricing', 'about', 'help', 'docs', 'terms', 'privacy', 'assets', 'static', 'favicon', 'manifest', 'sw']);
+const RESERVED = new Set(['api', 'app', 'create', 'templates', 'features', 'faq', 'contact', 'login', 'signin', 'signup', 'dashboard', 'edit', 'admin', 'new', 'pricing', 'about', 'help', 'docs', 'terms', 'privacy', 'assets', 'static', 'favicon', 'manifest', 'sw']);
 const validSlug = s => typeof s === 'string' && /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(s) && !RESERVED.has(s);
 function cleanBot(b = {}) {
   const name = typeof b.name === 'string' ? b.name.trim() : '';
@@ -24,15 +27,16 @@ function cleanBot(b = {}) {
 
 const app = express();
 app.set('trust proxy', 1);
-app.use(cors({ origin: process.env.ORIGIN ? process.env.ORIGIN.split(',').map(s => s.trim()) : true }));
+app.use(cors());   // auth uses Bearer tokens, not cookies, so any origin is safe; avoids ORIGIN typos blocking the site
 app.use(express.json({ limit: '100kb' }));
 app.use(wrap(async (req, _res, next) => {            // optional sign-in: sets req.uid when a valid Firebase token is sent
   const h = req.get('authorization') || '';
   if (h.startsWith('Bearer ')) { try { req.uid = (await admin.auth().verifyIdToken(h.slice(7))).uid; } catch {} }
   next();
 }));
-app.use('/api/bots', rateLimit({ windowMs: 3600_000, limit: 30, methods: ['POST'] }));
-app.use('/api/chat', rateLimit({ windowMs: 60_000, limit: 20 }));
+const limitMsg = { error: 'Too many requests. Please try again in a little while.' };
+const createLimiter = rateLimit({ windowMs: 3600_000, limit: 30, message: limitMsg });   // only on POST /api/bots (it used to count every GET too)
+app.use('/api/chat', rateLimit({ windowMs: 60_000, limit: 20, message: limitMsg }));
 
 const isOwner = (b, req) => (req.uid && b.ownerUid === req.uid) || (req.get('x-edit-token') && b.tokenHash === sha(req.get('x-edit-token')));
 async function owned(req, res) {
@@ -43,13 +47,18 @@ async function owned(req, res) {
 }
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
+app.get('/api/diag', wrap(async (_req, res) => {        // open this in a browser to see what is misconfigured (no secrets shown)
+  const out = { gemini: !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY), model: process.env.GEMINI_MODEL || 'gemini-2.5-flash' };
+  try { await bots.limit(1).get(); out.firestore = 'ok'; } catch (e) { out.firestore = 'ERROR: ' + String(e.message).slice(0, 160); }
+  res.json(out);
+}));
 
 app.get('/api/check-slug/:slug', wrap(async (req, res) => {
   const s = req.params.slug;
   res.json({ available: validSlug(s) && !(await bots.doc(s).get()).exists });
 }));
 
-app.post('/api/bots', wrap(async (req, res) => {
+app.post('/api/bots', createLimiter, wrap(async (req, res) => {
   const b = cleanBot(req.body); if (b.error) return fail(res, 400, b.error);
   const slug = req.body.slug;
   if (!validSlug(slug)) return fail(res, 400, 'That link is not allowed. Use 3–40 letters, numbers or dashes.');
@@ -129,7 +138,7 @@ app.post('/api/chat/:slug', wrap(async (req, res) => {
     }),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) { console.error('gemini', r.status, JSON.stringify(j)); return fail(res, 502, 'The chatbot is unavailable right now.'); }
+  if (!r.ok) { console.error('gemini', r.status, JSON.stringify(j)); return fail(res, 502, `The chatbot is unavailable (Gemini ${r.status}: ${String(j.error?.message || 'error').slice(0, 140)}).`); }
   const reply = (j.candidates?.[0]?.content?.parts || []).map(x => x.text || '').join('').trim();
   if (!reply) console.warn('gemini empty reply', JSON.stringify(j.promptFeedback || j.candidates?.[0]?.finishReason || j));
   ref.update({ chats: admin.firestore.FieldValue.increment(1) }).catch(() => {});
