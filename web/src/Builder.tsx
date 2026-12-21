@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy } from 'lucide-react';
-import { api, saveToken, slugify, getTokens } from './api';
+import { Check, Copy, Upload } from 'lucide-react';
+import { api, saveToken, slugify, getTokens, extractFile } from './api';
 import { Link, go } from './router';
 
 export type BotForm = { slug: string; name: string; content: string; greeting: string };
@@ -10,6 +10,18 @@ export function Builder({ edit, initial }: { edit?: BotForm; initial?: Partial<B
   const [content, setContent] = useState(edit?.content ?? initial?.content ?? ''); const [greeting, setGreeting] = useState(edit?.greeting ?? initial?.greeting ?? '');
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [done, setDone] = useState(''); const [copied, setCopied] = useState(false);
   const [free, setFree] = useState<boolean | null>(null);
+  const [files, setFiles] = useState<{ id: number; name: string; status: 'reading' | 'done' | 'error'; msg?: string }[]>([]);
+  async function addFiles(list: FileList | null) {
+    for (const f of Array.from(list ?? [])) {
+      const id = Math.random();
+      setFiles(x => [...x, { id, name: f.name, status: 'reading' }]);
+      try {
+        const text = await extractFile(f);
+        setContent(c => ((c.trim() ? c.trim() + '\n\n' : '') + `[${f.name}]\n${text}`).slice(0, 50000));
+        setFiles(x => x.map(y => y.id === id ? { ...y, status: 'done' } : y));
+      } catch (e: any) { setFiles(x => x.map(y => y.id === id ? { ...y, status: 'error', msg: e.message } : y)); }
+    }
+  }
   const finalSlug = edit ? edit.slug : touched ? slug : slugify(name);
   const url = `${location.origin}/${done}`;
 
@@ -53,21 +65,33 @@ export function Builder({ edit, initial }: { edit?: BotForm; initial?: Partial<B
       </label>
       <label className="block text-sm font-semibold">Link
         <div className="flex items-center mt-1.5 gap-2">
-          <span className="text-sm text-slate-500 font-mono shrink-0">{location.host}/</span>
-          <input className="make-input font-mono" value={finalSlug} disabled={!!edit} onChange={e => { setTouched(true); setSlug(slugify(e.target.value)); }} placeholder="good" />
+          <span className="text-xs sm:text-sm text-slate-500 font-mono shrink-0">{location.host}/</span>
+          <input className="make-input font-mono min-w-0 flex-1" value={finalSlug} disabled={!!edit} onChange={e => { setTouched(true); setSlug(slugify(e.target.value)); }} placeholder="good" />
         </div>
         {!edit && finalSlug.length >= 3 && free !== null && <span className={`text-xs font-medium ${free ? 'text-emerald-600' : 'text-rose-600'}`}>{free ? 'Available' : 'Not available'}</span>}
       </label>
       <label className="block text-sm font-semibold">What should it know?
-        <textarea className="make-input mt-1.5 h-44 py-2.5 resize-y" value={content} onChange={e => setContent(e.target.value)} maxLength={20000}
-          placeholder="Paste FAQs, product details, policies, notes. The chatbot answers only from this." />
-        <span className="text-xs font-normal text-slate-500">{content.length.toLocaleString()} / 20,000 characters</span>
+        <textarea className="make-input mt-1.5 h-44 py-2.5 resize-y" value={content} onChange={e => setContent(e.target.value)} maxLength={50000}
+          placeholder="Type or paste FAQs, product details, policies, notes, or upload files below. The chatbot answers only from this." />
+        <span className="text-xs font-normal text-slate-500">{content.length.toLocaleString()} / 50,000 characters</span>
       </label>
+      <div>
+        <label className="make-btn make-btn-secondary w-full cursor-pointer !border-dashed">
+          <Upload className="h-4 w-4" /> Upload files (PDF, Word, text, images)
+          <input type="file" multiple className="sr-only" accept=".pdf,.docx,.txt,.md,.csv,.json,.html,.png,.jpg,.jpeg,.webp" onChange={e => { addFiles(e.target.files); e.target.value = ''; }} />
+        </label>
+        {files.map(f => (
+          <p key={f.id} className={`mt-1.5 text-xs flex gap-1.5 ${f.status === 'error' ? 'text-rose-600' : 'text-slate-500'}`}>
+            <span>{f.status === 'reading' ? '⏳' : f.status === 'done' ? '✅' : '⚠️'}</span>
+            <span className="truncate">{f.name} {f.status === 'reading' ? 'reading…' : f.status === 'done' ? 'added above. You can edit it.' : f.msg}</span>
+          </p>
+        ))}
+      </div>
       <label className="block text-sm font-semibold">Greeting <span className="font-normal text-slate-500">(optional)</span>
         <input className="make-input mt-1.5" value={greeting} onChange={e => setGreeting(e.target.value)} placeholder="Hi! Ask me anything." maxLength={200} />
       </label>
       {err && <p className="text-sm text-rose-600" role="alert">{err}</p>}
-      <button className="make-btn make-btn-gradient w-full" disabled={busy || !name.trim() || finalSlug.length < 3 || content.trim().length < 20 || (!edit && free === false)} onClick={submit}>
+      <button className="make-btn make-btn-gradient w-full" disabled={busy || files.some(f => f.status === 'reading') || !name.trim() || finalSlug.length < 3 || content.trim().length < 20 || (!edit && free === false)} onClick={submit}>
         {busy ? 'Saving…' : edit ? 'Save changes' : 'Publish chatbot'}
       </button>
     </div>

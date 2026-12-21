@@ -1,2 +1,7 @@
 @import "tailwindcss";
 @import "./make-brand.css";
+
+/* Mobile fit: scale every rem-based size down a little and never scroll sideways */
+html { -webkit-text-size-adjust: 100%; }
+body { overflow-x: hidden; }
+@media (max-width: 640px) { html { font-size: 14.5px; } }

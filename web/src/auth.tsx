@@ -13,7 +13,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => onAuthStateChanged(auth, u => {
     setUser(u); setLoading(false);
     // Move chatbots made as a guest on this browser into the account
-    if (u && Object.keys(getTokens()).length) api('/api/claim', { method: 'POST', body: { tokens: getTokens() } }).catch(() => {});
+    if (u && Object.keys(getTokens()).length) api('/api/claim', { method: 'POST', body: { tokens: getTokens() } }).then(() => window.dispatchEvent(new Event('makeai:claimed'))).catch(() => {});
   }), []);
   return <Ctx.Provider value={{ user, loading }}>{children}</Ctx.Provider>;
 }

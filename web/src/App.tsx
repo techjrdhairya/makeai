@@ -26,7 +26,7 @@ function Header({ path }: { path: string }) {
         <div className="flex-1 md:hidden" />
         <Link to="/dashboard" className="make-btn make-btn-ghost hidden sm:inline-flex">My chatbots</Link>
         <ThemeToggle />
-        {user ? <div className="flex items-center gap-2">{user.photoURL ? <img src={user.photoURL} alt="" referrerPolicy="no-referrer" className="h-8 w-8 rounded-full" title={user.email ?? ''} /> : <span className="h-8 w-8 rounded-full make-gradient text-white grid place-items-center text-sm font-bold">{(user.displayName || user.email || '?').slice(0, 1).toUpperCase()}</span>}<button className="make-btn make-btn-secondary" onClick={() => signOutUser()}>Sign out</button></div>
+        {user ? <div className="flex items-center gap-2">{user.photoURL ? <img src={user.photoURL} alt="" referrerPolicy="no-referrer" className="h-8 w-8 rounded-full" title={user.email ?? ''} /> : <span className="h-8 w-8 rounded-full make-gradient text-white grid place-items-center text-sm font-bold">{(user.displayName || user.email || '?').slice(0, 1).toUpperCase()}</span>}<button className="make-btn make-btn-secondary hidden sm:inline-flex" onClick={() => signOutUser()}>Sign out</button></div>
               : <Link to="/signin" className="make-btn make-btn-primary">Sign in</Link>}
       </div>
     </header>
@@ -49,7 +49,7 @@ function Footer() {
       {links.map(([to, l]) => <li key={to}>{to.startsWith('http') ? <a className="hover:text-indigo-600" href={to}>{l}</a> : <Link to={to} className="hover:text-indigo-600">{l}</Link>}</li>)}</ul></div>);
   return (
     <footer className="border-t border-slate-200 dark:border-slate-800 mt-auto pb-16 sm:pb-0">
-      <div className="max-w-5xl mx-auto px-4 py-10 grid grid-cols-2 sm:grid-cols-4 gap-8">
+      <div className="max-w-5xl mx-auto px-4 py-8 grid grid-cols-2 sm:grid-cols-4 gap-8">
         <div className="col-span-2 sm:col-span-1"><Logo className="h-8 w-8" /><p className="text-sm text-slate-500 mt-3">Make a chatbot from your own content.</p></div>
         {col('Product', [['/create', 'Create'], ['/templates', 'Templates'], ['/features', 'Features'], ['/dashboard', 'My chatbots']])}
         {col('Support', [['/help', 'Help'], ['/about', 'About'], ['/privacy', 'Privacy'], ['/terms', 'Terms']])}

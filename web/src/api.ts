@@ -28,3 +28,15 @@ export function startKeepAlive() {
 export const getTokens = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem('makeai_tokens') || '{}'); } catch { return {}; } };
 export const saveToken = (slug: string, t: string) => { try { localStorage.setItem('makeai_tokens', JSON.stringify({ ...getTokens(), [slug]: t })); } catch {} };
 export const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+
+/** Get the text of a file: text files are read in the browser, PDFs / Word / images are sent to the server (not stored). */
+export async function extractFile(file: File): Promise<string> {
+  if (file.size > 10 * 1024 * 1024) throw new Error('Larger than 10 MB');
+  if (/\.(txt|md|csv|json|html?)$/i.test(file.name) || file.type.startsWith('text/')) return (await file.text()).trim();
+  let r: Response;
+  try { r = await fetch(API + '/api/extract', { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream', 'x-filename': encodeURIComponent(file.name) }, body: file }); }
+  catch { throw new Error('Cannot reach the server. Try again in a few seconds.'); }
+  const d = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(d?.error || `Upload failed (${r.status})`);
+  return String(d?.text || '');
+}
