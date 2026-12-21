@@ -66,7 +66,7 @@ export default function App() {
   const embed = new URLSearchParams(q || '').get('embed') === '1';
   useEffect(() => startKeepAlive(), []);
   const Page = ROUTES[path]; const isChat = path !== '' && !Page;
-  if (embed && isChat) return <div className="p-3"><ErrorBoundary key={path}><Chat slug={path} embed /></ErrorBoundary></div>;
+  if (isChat) return <ErrorBoundary key={path}><Chat slug={path} embed={embed} /></ErrorBoundary>;   // published chatbots are standalone: no site header or footer
   return (
     <div className="min-h-screen flex flex-col">
       <Header path={path} />
