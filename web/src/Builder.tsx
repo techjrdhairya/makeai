@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, Upload } from 'lucide-react';
-import { api, saveToken, slugify, getTokens, extractFile } from './api';
+import { api, saveToken, slugify, getTokens, extractFile, expandZip } from './api';
 import { Link, go } from './router';
 
 export type BotForm = { slug: string; name: string; content: string; greeting: string };
@@ -12,7 +12,15 @@ export function Builder({ edit, initial }: { edit?: BotForm; initial?: Partial<B
   const [free, setFree] = useState<boolean | null>(null);
   const [files, setFiles] = useState<{ id: number; name: string; status: 'reading' | 'done' | 'error'; msg?: string }[]>([]);
   async function addFiles(list: FileList | null) {
+    const all: File[] = [];
     for (const f of Array.from(list ?? [])) {
+      if (!/\.zip$/i.test(f.name)) { all.push(f); continue; }
+      const zid = Math.random();
+      setFiles(x => [...x, { id: zid, name: f.name, status: 'reading' }]);
+      try { const inner = await expandZip(f); all.push(...inner); setFiles(x => x.map(y => y.id === zid ? { ...y, status: 'done', msg: `opened, ${inner.length} file${inner.length === 1 ? '' : 's'} found` } : y)); }
+      catch (e: any) { setFiles(x => x.map(y => y.id === zid ? { ...y, status: 'error', msg: e.message } : y)); }
+    }
+    for (const f of all) {
       const id = Math.random();
       setFiles(x => [...x, { id, name: f.name, status: 'reading' }]);
       try {
@@ -73,17 +81,17 @@ export function Builder({ edit, initial }: { edit?: BotForm; initial?: Partial<B
       <label className="block text-sm font-semibold">What should it know?
         <textarea className="make-input mt-1.5 h-44 py-2.5 resize-y" value={content} onChange={e => setContent(e.target.value)} maxLength={50000}
           placeholder="Type or paste FAQs, product details, policies, notes, or upload files below. The chatbot answers only from this." />
-        <span className="text-xs font-normal text-slate-500">{content.length.toLocaleString()} / 50,000 characters</span>
+        <span className="text-xs font-normal text-slate-500">{content.length.toLocaleString()} / 50,000 characters{content.length >= 50000 && ' · Limit reached, extra text was cut off.'}</span>
       </label>
       <div>
         <label className="make-btn make-btn-secondary w-full cursor-pointer !border-dashed">
-          <Upload className="h-4 w-4" /> Upload files (PDF, Word, text, images)
-          <input type="file" multiple className="sr-only" accept=".pdf,.docx,.txt,.md,.csv,.json,.html,.png,.jpg,.jpeg,.webp" onChange={e => { addFiles(e.target.files); e.target.value = ''; }} />
+          <Upload className="h-4 w-4" /> Upload files (PDF, Word, text, images, ZIP)
+          <input type="file" multiple className="sr-only" accept=".pdf,.docx,.txt,.md,.csv,.json,.html,.png,.jpg,.jpeg,.webp,.zip" onChange={e => { addFiles(e.target.files); e.target.value = ''; }} />
         </label>
         {files.map(f => (
           <p key={f.id} className={`mt-1.5 text-xs flex gap-1.5 ${f.status === 'error' ? 'text-rose-600' : 'text-slate-500'}`}>
             <span>{f.status === 'reading' ? '⏳' : f.status === 'done' ? '✅' : '⚠️'}</span>
-            <span className="truncate">{f.name} {f.status === 'reading' ? 'reading…' : f.status === 'done' ? 'added above. You can edit it.' : f.msg}</span>
+            <span className="truncate">{f.name} {f.status === 'reading' ? 'reading…' : f.status === 'done' ? (f.msg || 'added above. You can edit it.') : f.msg}</span>
           </p>
         ))}
       </div>

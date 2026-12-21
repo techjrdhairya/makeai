@@ -34,5 +34,5 @@ Make chatbots from your own content and publish them at `makeai.com/<name>`. Par
 If chats fail, open `https://YOUR-API.onrender.com/api/diag` in a browser: it shows whether the database and Gemini key are set.
 
 ## Learning from files
-`POST /api/extract` reads uploads: text files in the browser, Word with mammoth, PDFs and images with Gemini (also reads scans). Max 10 MB per file.
+`POST /api/extract` reads uploads: text files in the browser, Word with mammoth, PDFs and images with Gemini (also reads scans). Max 10 MB per file. A .zip is opened in the browser (up to 30 files inside, 25 MB zip) and each file is read the same way.
 Files are not stored. Only the text you keep in the chatbot's content box is saved. (Backblaze B2 is only needed if you later want to keep the original files.)

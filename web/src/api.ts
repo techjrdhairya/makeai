@@ -40,3 +40,19 @@ export async function extractFile(file: File): Promise<string> {
   if (!r.ok) throw new Error(d?.error || `Upload failed (${r.status})`);
   return String(d?.text || '');
 }
+
+/** Open a .zip in the browser and return the supported files inside it (each is then read like a normal upload). */
+import { unzip } from 'fflate';
+const ZIP_OK = /\.(pdf|docx|txt|md|csv|json|html?|png|jpe?g|webp)$/i;
+export async function expandZip(f: File): Promise<File[]> {
+  if (f.size > 25 * 1024 * 1024) throw new Error('Zip is larger than 25 MB');
+  const buf = new Uint8Array(await f.arrayBuffer());
+  return new Promise<File[]>((resolve, reject) => {
+    let total = 0;
+    unzip(buf, { filter: e => ZIP_OK.test(e.name) && !/(^|\/)(__MACOSX|\.)/.test(e.name) && e.originalSize <= 10 * 1024 * 1024 && (total += e.originalSize) <= 60 * 1024 * 1024 }, (err, data) => {
+      if (err) return reject(new Error('Could not open the zip file'));
+      const files = Object.entries(data).slice(0, 30).map(([path, bytes]) => new File([bytes as unknown as BlobPart], path.split('/').pop() || path));
+      files.length ? resolve(files) : reject(new Error('No supported files inside the zip'));
+    });
+  });
+}
