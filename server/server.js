@@ -135,19 +135,31 @@ app.delete('/api/bots/:slug/chats/:id', needUser, wrap(async (req, res) => {
 }));
 
 const FALLBACK = 'gemini-3.5-flash-lite';
-/** One place that talks to Gemini. Retries with FALLBACK if the configured model was retired (404). */
+const BACKUP = 'gemini-3.1-flash-lite';
+/** One place that talks to Gemini. Retries and switches model when one is busy or retired. */
 async function gemini(body, maxOutputTokens = 800, temperature = 0.4) {
   const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (!key) return { error: [503, 'The AI is not configured yet (missing GEMINI_API_KEY on the server).'] };
   const post = model => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST', headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
     body: JSON.stringify({ ...body, generationConfig: { maxOutputTokens, temperature, ...(/2\.5-flash/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}) } }),
-  });
-  const model = process.env.GEMINI_MODEL || FALLBACK;
-  let r = await post(model);
-  if (r.status === 404 && model !== FALLBACK) { console.warn(`Model ${model} not found, retrying with ${FALLBACK}`); r = await post(FALLBACK); }
+  }).catch(e => { console.warn('gemini network', e.message); return new Response('{}', { status: 503 }); });
+  // Busy (429/500/503) or retired (404): try the main model once more, then the backup models
+  const main = process.env.GEMINI_MODEL || FALLBACK;
+  const tries = [main, main, ...[FALLBACK, BACKUP].filter(m => m !== main)];
+  let r;
+  for (let i = 0; i < tries.length; i++) {
+    if (i) await new Promise(done => setTimeout(done, 1000));
+    r = await post(tries[i]);
+    if (![404, 429, 500, 503].includes(r.status)) break;
+    console.warn(`gemini ${tries[i]} returned ${r.status}`);
+  }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) { console.error('gemini', r.status, JSON.stringify(j)); return { error: [502, `The AI service returned an error (Gemini ${r.status}: ${String(j.error?.message || 'error').slice(0, 140)}).`] }; }
+  if (!r.ok) {
+    console.error('gemini', r.status, JSON.stringify(j));
+    if (r.status === 429 || r.status === 503) return { error: [503, 'I am getting too many questions right now. Please try again in a minute.'] };
+    return { error: [502, `The AI service returned an error (Gemini ${r.status}: ${String(j.error?.message || 'error').slice(0, 140)}).`] };
+  }
   const text = (j.candidates?.[0]?.content?.parts || []).map(x => x.text || '').join('').trim();
   if (!text) console.warn('gemini empty reply', JSON.stringify(j.promptFeedback || j.candidates?.[0]?.finishReason || j));
   return { text };
