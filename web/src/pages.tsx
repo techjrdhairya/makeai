@@ -3,7 +3,7 @@ import { BookOpen, Code2, Link2, MessageSquareText, Pencil, ShieldCheck, Smartph
 import { Builder } from './Builder';
 import { Link, go } from './router';
 import { useAuth } from './auth';
-import { signInGoogle } from './firebase';
+import { GoogleButton } from './GoogleButton';
 import { api, API } from './api';
 import { templates } from './templates';
 
@@ -128,10 +128,10 @@ export const Terms = () => (<Page title="Terms" lead="Plain-language summary. Ha
   <P>We may remove chatbots that break these rules, and the service is provided as is, without guarantees.</P></Page>);
 
 export function SignIn() {
-  useTitle('Sign in'); const { user } = useAuth(); const [err, setErr] = useState('');
+  useTitle('Sign in'); const { user } = useAuth();
   useEffect(() => { if (user) go('/dashboard'); }, [user]);
   return (<div className="make-card max-w-md mx-auto mt-14 p-8 text-center"><h1 className="text-2xl font-extrabold">Sign in to MakeAI</h1>
     <p className="text-sm text-slate-500 mt-2">Edit and delete your chatbots from any device. Chatbots you made on this device are added automatically.</p>
-    <button className="make-btn make-btn-gradient w-full mt-6" onClick={() => signInGoogle().catch(e => setErr(e.code === 'auth/unauthorized-domain' ? 'Add this website to Firebase > Authentication > Authorized domains.' : e.message))}>Continue with Google</button>
-    <Link to="/create" className="make-btn make-btn-ghost w-full mt-2">Continue as guest</Link>{err && <p className="text-sm text-rose-600 mt-3">{err}</p>}</div>);
+    <GoogleButton className="mt-6" />
+    <Link to="/create" className="make-btn make-btn-ghost w-full mt-2">Continue as guest</Link></div>);
 }

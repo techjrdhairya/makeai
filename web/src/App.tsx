@@ -26,7 +26,7 @@ function Header({ path }: { path: string }) {
         <div className="flex-1 md:hidden" />
         <Link to="/dashboard" className="make-btn make-btn-ghost hidden sm:inline-flex">My chatbots</Link>
         <ThemeToggle />
-        {user ? <button className="make-btn make-btn-secondary" onClick={() => signOutUser()} title={user.email ?? ''}>Sign out</button>
+        {user ? <div className="flex items-center gap-2">{user.photoURL ? <img src={user.photoURL} alt="" referrerPolicy="no-referrer" className="h-8 w-8 rounded-full" title={user.email ?? ''} /> : <span className="h-8 w-8 rounded-full make-gradient text-white grid place-items-center text-sm font-bold">{(user.displayName || user.email || '?').slice(0, 1).toUpperCase()}</span>}<button className="make-btn make-btn-secondary" onClick={() => signOutUser()}>Sign out</button></div>
               : <Link to="/signin" className="make-btn make-btn-primary">Sign in</Link>}
       </div>
     </header>

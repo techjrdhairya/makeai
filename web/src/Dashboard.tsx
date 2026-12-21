@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Code2, Copy, ExternalLink, Pencil, Trash2, Check } from 'lucide-react';
 import { api } from './api';
 import { useAuth } from './auth';
-import { signInGoogle } from './firebase';
+import { GoogleButton } from './GoogleButton';
 import { Builder, BotForm } from './Builder';
 import { Link, useLocation } from './router';
 
@@ -23,8 +23,7 @@ export function Dashboard() {
     <div className="make-card max-w-md mx-auto mt-16 p-8 text-center">
       <h1 className="text-xl font-extrabold">Sign in to manage your chatbots</h1>
       <p className="text-sm text-slate-500 mt-2">Chatbots you made on this device will be added to your account automatically.</p>
-      <button className="make-btn make-btn-gradient mt-5" onClick={() => signInGoogle().catch(e => setErr(e.message))}>Continue with Google</button>
-      {err && <p className="text-sm text-rose-600 mt-3">{err}</p>}
+      <GoogleButton className="mt-5" />
     </div>
   );
   if (editSlug) return (
