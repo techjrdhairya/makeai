@@ -27,12 +27,11 @@ Make chatbots from your own content and publish them at `makeai.com/<name>`. Par
 - Render free services sleep after ~15 min idle. The server pings itself and the site pings it while a tab is open.
   The free plan has ~750 instance hours per month shared by ALL your free Render services.
 - Slugs like `dashboard`, `api`, `edit`, `signin` are reserved (see `server/server.js`).
-- Next: file upload (PDF/TXT) stored in Backblaze B2, so chatbots can learn from documents.
 
 ## Pages
 `/` home · `/create` · `/templates` · `/features` · `/help` (has a connection check) · `/about` · `/privacy` · `/terms` · `/signin` · `/dashboard` · `/<name>` chatbot · `/<name>?embed=1` embeddable chat.
 If chats fail, open `https://YOUR-API.onrender.com/api/diag` in a browser: it shows whether the database and Gemini key are set.
 
 ## Learning from files
-`POST /api/extract` reads uploads: text files in the browser, Word with mammoth, PDFs and images with Gemini (also reads scans). Max 10 MB per file. A .zip is opened in the browser (up to 30 files inside, 25 MB zip) and each file is read the same way.
+Files are kept in Firestore (no Storage bucket or Blaze plan needed). `POST /api/bots/:slug/files` (owner only) takes the upload (max 250 MB, 50 files per chatbot), streams it into Firestore in 800 KB parts under `bots/{slug}/files/{id}/parts`, answers 202, then reads it in the background: text files streamed, Word with mammoth, PDFs from their text layer (unpdf) and by Gemini when scanned, images by Gemini (over 15 MB via the Gemini Files API). The text is saved in ~3,000 character pieces under `bots/{slug}/chunks` (up to 8M characters per chatbot, `MAX_CHARS_PER_BOT`); each chat question pulls the best-matching pieces into the prompt. `GET /api/bots/:slug/files` lists status, `DELETE /api/bots/:slug/files/:id` removes the file, its parts and its text. Deleting a chatbot deletes all of it. Firestore free quota is 1 GiB stored, so originals count against it.
 Files are not stored. Only the text you keep in the chatbot's content box is saved. (Backblaze B2 is only needed if you later want to keep the original files.)

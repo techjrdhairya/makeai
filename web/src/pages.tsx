@@ -25,7 +25,7 @@ const steps = [
 ];
 export const features = [
   { Icon: ShieldCheck, t: 'Answers only from your content', d: 'If it is not in your text, the chatbot says it does not know instead of guessing.' },
-  { Icon: Upload, t: 'Learns from your files', d: 'Upload PDFs, Word files, text, images or a whole ZIP. The AI reads them and adds the text for you to review.' },
+  { Icon: Upload, t: 'Learns from your files', d: 'Upload PDFs, Word files, large text files, images or a whole ZIP. The AI reads them in the background.' },
   { Icon: Link2, t: 'Your own link', d: 'Every chatbot lives at its own short address, like makeai.com/good.' },
   { Icon: Code2, t: 'Embed on your website', d: 'Copy a one-line embed code from My chatbots and paste it into any page.' },
   { Icon: Smartphone, t: 'Works on any device', d: 'A clean chat page that fits phones, tablets and desktops.' },
@@ -95,7 +95,7 @@ export function Features() {
 
 const faqs: [string, string][] = [
   ['Do I need an account?', 'No. You can create and publish a chatbot as a guest. Sign in with Google to edit or delete it from any device. Chatbots made on this browser move into your account when you sign in.'],
-  ['How long can the content be?', 'Up to 50,000 characters, roughly 8,000 words. Type or paste it, or upload PDF, Word, text, image or ZIP files and the AI reads them for you. Clearer content gives better answers.'],
+  ['How long can the content be?', 'The text box takes up to 50,000 characters, roughly 8,000 words. For more, upload PDF, Word, text, image or ZIP files of up to 250 MB each. They are uploaded as they are and the AI reads them in the background. Clearer content gives better answers.'],
   ['What happens if the answer is not in my content?', 'The chatbot says it does not know and suggests contacting you. It is told to answer only from what you wrote.'],
   ['Which links are available?', 'Use 3 to 40 letters, numbers or dashes. A few words such as create, dashboard, help and api are reserved for the site itself.'],
   ['How do I put it on my website?', 'Open My chatbots and tap the embed icon. Paste the copied code into your page.'],
@@ -121,7 +121,7 @@ export const About = () => (<Page title="About MakeAI" lead="A small, friendly t
 
 export const Privacy = () => (<Page title="Privacy" lead="Plain-language summary. Have this reviewed before you rely on it.">
   <H>What we store</H><P>For each chatbot: its name, link, greeting and the content you paste, plus a chat counter. If you sign in with Google we keep your account ID so we can show your chatbots.</P>
-  <H>Chat messages</H><P>Visitors’ messages are sent to Google’s Gemini API to produce an answer. MakeAI does not save the text of conversations. Files you upload are read by Gemini (PDF, images) to extract their text, and are not stored; only the text you keep in the box is saved.</P>
+  <H>Chat messages</H><P>Visitors’ messages are sent to Google’s Gemini API to produce an answer. MakeAI does not save the text of conversations. Files you upload are stored privately in Google Firestore (the database), and their text is read in the background (scans and images are read by Google’s Gemini API) and saved with your chatbot so it can answer from them. Removing a file, or deleting the chatbot, deletes the file and its text.</P>
   <H>Your content is visible through the chatbot</H><P>Anyone with the link can chat with it, so do not paste secrets or personal data you do not want revealed.</P>
   <H>Deleting</H><P>Sign in and delete a chatbot from My chatbots. Its content is removed from our database.</P></Page>);
 
