@@ -122,7 +122,7 @@ export const About = () => (<Page title="About MakeAI" lead="A small, friendly t
 
 export const Privacy = () => (<Page title="Privacy" lead="Plain-language summary. Have this reviewed before you rely on it.">
   <H>What we store</H><P>For each chatbot: its name, link, greeting and the content you paste, plus a chat counter. If you sign in with Google we keep your account ID so we can show your chatbots.</P>
-  <H>Chat messages</H><P>Visitors’ messages are sent to Google’s Gemini API to produce an answer. MakeAI does not save the text of conversations. Files you upload are opened in your browser. Only scanned PDFs and photos are sent to Gemini to read their text. Files are not stored; only the text you keep in the box is saved.</P>
+  <H>Chat messages</H><P>Visitors’ messages are sent to Google’s Gemini API to produce an answer. Guests’ conversations are not saved. If you sign in on a chatbot, we save your last 10 chats with it so you can return to them; you can delete them from the chat menu. Files you attach in a chat are saved to your own Google Drive; we keep only the file name and Drive ID, and send the file’s text to Gemini to answer you. Files uploaded while creating a chatbot are opened in your browser. Only scanned PDFs and photos are sent to Gemini to read their text. Those files are not stored; only the text you keep in the box is saved.</P>
   <H>Your content is visible through the chatbot</H><P>Anyone with the link can chat with it, so do not paste secrets or personal data you do not want revealed.</P>
   <H>Deleting</H><P>Sign in and delete a chatbot from My chatbots. Its content is removed from our database.</P></Page>);
 

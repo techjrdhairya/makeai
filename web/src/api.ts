@@ -1,13 +1,14 @@
-import { auth } from './firebase';
+import type { Auth } from 'firebase/auth';
+import { auth as siteAuth } from './firebase';
 
 export const API = ((import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || '') as string).replace(/\/+$/, '');
 
 /** One safe fetch: always returns parsed JSON or throws an Error with a readable message (never a blank page). */
-export async function api<T = any>(path: string, o: { method?: string; body?: unknown; token?: string } = {}): Promise<T> {
+export async function api<T = any>(path: string, o: { method?: string; body?: unknown; token?: string; auth?: Auth } = {}): Promise<T> {
   const headers: Record<string, string> = {};
   if (o.body) headers['Content-Type'] = 'application/json';
   if (o.token) headers['x-edit-token'] = o.token;
-  try { const u = auth.currentUser; if (u) headers.Authorization = 'Bearer ' + (await u.getIdToken()); } catch {}
+  try { const u = (o.auth || siteAuth).currentUser; if (u) headers.Authorization = 'Bearer ' + (await u.getIdToken()); } catch {}
   let r: Response;
   try { r = await fetch(API + path, { method: o.method || 'GET', headers, body: o.body ? JSON.stringify(o.body) : undefined }); }
   catch { throw new Error('Cannot reach the server. It may be waking up. Try again in a few seconds.'); }
