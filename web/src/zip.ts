@@ -17,7 +17,8 @@ export async function expandZip(f: File): Promise<File[]> {
         size += chunk.length; total += chunk.length;
         if (size > ZIP_MAX || total > ZIP_MAX) { entry.terminate(); resolve(); return; }
         chunks.push(chunk);
-        if (final) { out.push(new File(chunks as unknown as BlobPart[], path.split('/').pop() || path)); resolve(); }
+        // keep the folder (chapter) in the name so identical names like ebook.pdf stay apart
+        if (final) { out.push(new File(chunks as unknown as BlobPart[], path.split('/').slice(-2).join(' › '))); resolve(); }
       };
       try { entry.start(); } catch { resolve(); }   // unsupported compression: skip this entry
     }));
@@ -27,6 +28,7 @@ export async function expandZip(f: File): Promise<File[]> {
   try { for (let off = 0; off < f.size; off += CH) uz.push(new Uint8Array(await f.slice(off, off + CH).arrayBuffer()), off + CH >= f.size); }
   catch { throw new Error('Could not open the zip file'); }
   await Promise.all(pending);
+  out.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));   // Chapter 2 before Chapter 10
   if (!out.length) throw new Error('No supported files inside the zip');
   return out;
 }

@@ -26,7 +26,8 @@ function Rich({ text }: { text: string }) {
 }
 
 export function Chat({ slug, embed = false }: { slug: string; embed?: boolean }) {
-  const [bot, setBot] = useState<{ name: string; greeting: string; description?: string; logo?: string; typingText?: string; allowFiles?: boolean } | null>(null);
+  const [bot, setBot] = useState<{ name: string; greeting: string; description?: string; logo?: string; typingText?: string; allowFiles?: boolean; needSignIn?: boolean; ready?: boolean } | null>(null);
+  const [authReady, setAuthReady] = useState(false); const [left, setLeft] = useState<number | null>(null);
   const [state, setState] = useState<'loading' | 'ok' | 'missing' | 'offline'>('loading');
   const [msgs, setMsgs] = useState<Msg[]>([]); const [text, setText] = useState(''); const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -41,7 +42,7 @@ export function Chat({ slug, embed = false }: { slug: string; embed?: boolean })
 
   useEffect(() => {
     let alive = true; setState('loading');
-    api<{ name: string; greeting: string; description?: string; logo?: string; typingText?: string; allowFiles?: boolean }>(`/api/bots/${encodeURIComponent(slug)}`)
+    api<{ name: string; greeting: string; description?: string; logo?: string; typingText?: string; allowFiles?: boolean; needSignIn?: boolean; ready?: boolean }>(`/api/bots/${encodeURIComponent(slug)}`)
       .then(b => { if (!alive) return; setBot(b); setMsgs([{ role: 'assistant', content: String(b.greeting) }]); setState('ok'); })
       .catch(e => alive && setState(/Not found/.test(e.message) ? 'missing' : 'offline'));
     return () => { alive = false; };
@@ -64,12 +65,12 @@ export function Chat({ slug, embed = false }: { slug: string; embed?: boolean })
   const greet = (): Msg[] => (bot ? [{ role: 'assistant', content: String(bot.greeting) }] : []);
   function newChat() { chatId.current = undefined; files.current = []; setMsgs(greet()); setPending(null); setNote(''); setMenu(false); }
 
-  const loadChats = () => api<{ chats: { id: string; title: string }[] }>(`${base}/chats`, { auth })
-    .then(d => setChats(d.chats)).catch(e => setNote(e.message));
+  const loadChats = () => api<{ chats: { id: string; title: string }[]; left: number | null }>(`${base}/chats`, { auth })
+    .then(d => { setChats(d.chats); setLeft(d.left); }).catch(e => setNote(e.message));
 
-  useEffect(() => { finishRedirect(auth); return onAuthStateChanged(auth, setUser); }, [auth]);
+  useEffect(() => { finishRedirect(auth); return onAuthStateChanged(auth, u => { setUser(u); setAuthReady(true); }); }, [auth]);
   useEffect(() => {
-    if (uid.current && uid.current !== user?.uid) { forgetDrive(); newChat(); setChats([]); }   // never show one account's chat to another
+    if (uid.current && uid.current !== user?.uid) { forgetDrive(); newChat(); setChats([]); setLeft(null); }   // never show one account's chat to another
     uid.current = user?.uid;
     if (user) loadChats();
   }, [user]);
@@ -119,12 +120,12 @@ export function Chat({ slug, embed = false }: { slug: string; embed?: boolean })
         for (const f of files.current) {                    // reopened chat: read its files back from Drive
           if (f.text !== undefined) { kept.push(f); continue; }
           const file = await readFromDrive(token, f.driveId, f.name);
-          if (file) kept.push({ ...f, text: await extractFile(file) });
+          if (file) kept.push({ ...f, text: await extractFile(file, { slug, auth }) });
           else setNote(`${f.name} is no longer in your Drive.`);
         }
         files.current = kept;
         if (attach) {
-          const content = await extractFile(attach);        // read before saving, so unreadable files are not uploaded
+          const content = await extractFile(attach, { slug, auth });        // read before saving, so unreadable files are not uploaded
           added = { name: attach.name, driveId: await saveToDrive(token, bot!.name, attach), text: content };
           files.current = [...files.current, added].slice(-3);
           setPending(null);
@@ -137,15 +138,15 @@ export function Chat({ slug, embed = false }: { slug: string; embed?: boolean })
     const next: Msg[] = [...msgs, { role: 'user', content: t, file }];
     setMsgs(next); setText('');
     try {
-      const d = await api<{ reply: string; chatId?: string }>(`/api/chat/${encodeURIComponent(slug)}`, { method: 'POST', auth, body: {
+      const d = await api<{ reply: string; chatId?: string; left?: number | null }>(`/api/chat/${encodeURIComponent(slug)}`, { method: 'POST', auth, body: {
         messages: [...history, { role: 'user', content: t }].slice(1),
         chatId: chatId.current, file,
         files: user ? files.current.map(f => ({ name: f.name, text: f.text })) : [],
       } });
-      chatId.current = d.chatId;
+      chatId.current = d.chatId; if (d.left !== undefined) setLeft(d.left);
       setMsgs([...next, { role: 'assistant', content: String(d.reply) }]);
       if (user) { if (d.chatId) loadChats(); else setNote('This chat could not be saved.'); }
-    } catch (e: any) { setMsgs([...next, { role: 'assistant', content: e.message || 'Something went wrong.', error: true }]); }
+    } catch (e: any) { setMsgs([...next, { role: 'assistant', content: e.message || 'Something went wrong.', error: true }]); if (user) loadChats(); }
     setBusy(false);
   }
 
@@ -159,19 +160,20 @@ export function Chat({ slug, embed = false }: { slug: string; embed?: boolean })
         <Link to="/" className="make-btn make-btn-gradient">Make your own</Link>
       </div></div></div>
   );
+  const gate = !bot.ready ? 'This chatbot is not ready yet. Its owner needs to add a Gemini API key.' : bot.needSignIn && authReady && !user ? 'signin' : '';
   return (
-    <div className="fixed inset-0 bg-white dark:bg-slate-900 sm:bg-slate-100 sm:dark:bg-slate-950">
-      <div className="mx-auto max-w-2xl h-full flex flex-col bg-white dark:bg-slate-900 sm:border-x border-slate-200 dark:border-slate-800">
-        <header className="shrink-0 flex items-center gap-3 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800" style={{ paddingTop: 'max(0.625rem, env(safe-area-inset-top))' }}>
-          <BotAvatar logo={bot.logo} name={bot.name} className="h-10 w-10" />
-          <div className="min-w-0 flex-1"><h1 className="font-bold truncate leading-tight">{bot.name}</h1>{bot.description ? <p className="text-xs text-slate-500 line-clamp-2">{bot.description}</p> : <p className="text-xs text-emerald-600">Online</p>}</div>
+    <div className={`fixed inset-0 bg-white dark:bg-slate-900 ${embed ? '' : 'sm:bg-slate-100 sm:dark:bg-slate-950 lg:p-5'}`}>
+      <div className={`mx-auto h-full flex flex-col bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 ${embed ? 'max-w-none' : 'sm:max-w-2xl lg:max-w-3xl xl:max-w-4xl sm:border-x lg:border lg:rounded-2xl lg:shadow-xl overflow-hidden'}`}>
+        <header className="shrink-0 flex items-center gap-3 px-4 sm:px-6 py-2.5 sm:py-3 [@media(max-height:520px)]:py-1 border-b border-slate-200 dark:border-slate-800" style={{ paddingTop: 'max(0.625rem, env(safe-area-inset-top))' }}>
+          <BotAvatar logo={bot.logo} name={bot.name} className="h-10 w-10 sm:h-11 sm:w-11" />
+          <div className="min-w-0 flex-1"><h1 className="font-bold sm:text-lg truncate leading-tight">{bot.name}</h1>{bot.description ? <p className="text-xs text-slate-500 line-clamp-2">{bot.description}</p> : <p className="text-xs text-emerald-600">Online</p>}</div>
           {!embed && <ThemeToggle />}
           {user
             ? <button type="button" className="make-btn make-btn-ghost shrink-0" aria-label="My chats" onClick={() => setMenu(!menu)}>{menu ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
             : <button type="button" className="make-btn make-btn-secondary shrink-0" onClick={signIn}><GoogleIcon />Sign in</button>}
         </header>
         {menu && user && (
-          <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2">
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-2">
             <button type="button" className="make-btn make-btn-primary w-full" onClick={newChat} disabled={busy}>New chat</button>
             <p className="text-xs text-slate-500">Your last 10 chats are saved. Starting an 11th removes the oldest.</p>
             {chats.map(c => (
@@ -187,17 +189,20 @@ export function Chat({ slug, embed = false }: { slug: string; embed?: boolean })
             </div>
           </div>
         )}
-        <div className={menu && user ? 'hidden' : 'flex-1 overflow-y-auto px-4 py-4 space-y-3'}>
+        {gate === 'signin' && <div className="flex-1 grid place-items-center p-6 text-center"><div className="max-w-xs"><p className="font-semibold">Sign in to chat</p><p className="text-sm text-slate-500 mt-1 mb-4">Sign in with Google to start. Your chats are saved for you.</p><button type="button" className="make-btn make-btn-primary w-full" onClick={signIn}><GoogleIcon />Sign in with Google</button>{note && <p className="text-xs text-rose-600 mt-2" role="alert">{note}</p>}</div></div>}
+        {gate && gate !== 'signin' && <div className="flex-1 grid place-items-center p-6 text-center text-sm text-slate-500">{gate}</div>}
+        <div className={gate || (menu && user) ? 'hidden' : 'flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4 space-y-3 sm:space-y-4'}>
           {msgs.map((m, i) => (
             <div key={i} className={m.role === 'user' ? 'flex justify-end' : 'flex'}>
-              <div className={`max-w-[85%] break-words rounded-2xl px-3.5 py-2 text-[15px] leading-relaxed ${m.role === 'user' ? 'bg-indigo-600 text-white rounded-br-md' : m.error ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300 rounded-bl-md' : 'bg-slate-100 dark:bg-slate-800 rounded-bl-md'}`}>{m.file && <a href={`https://drive.google.com/file/d/${m.file.driveId}/view`} target="_blank" rel="noopener" className="flex items-center gap-1.5 text-sm underline mb-1"><Paperclip className="h-3.5 w-3.5 shrink-0" />{m.file.name}</a>}<Rich text={m.content} /></div>
+              <div className={`max-w-[85%] sm:max-w-[75%] break-words rounded-2xl px-3.5 sm:px-4 py-2 sm:py-2.5 text-[15px] sm:text-base leading-relaxed ${m.role === 'user' ? 'bg-indigo-600 text-white rounded-br-md' : m.error ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300 rounded-bl-md' : 'bg-slate-100 dark:bg-slate-800 rounded-bl-md'}`}>{m.file && <a href={`https://drive.google.com/file/d/${m.file.driveId}/view`} target="_blank" rel="noopener" className="flex items-center gap-1.5 text-sm underline mb-1"><Paperclip className="h-3.5 w-3.5 shrink-0" />{m.file.name}</a>}<Rich text={m.content} /></div>
             </div>
           ))}
           {busy && <div className="flex"><div className="rounded-2xl rounded-bl-md px-3.5 py-2 text-[15px] bg-slate-100 dark:bg-slate-800 text-slate-500">{bot.typingText || 'Typing…'}</div></div>}
           <div ref={end} />
         </div>
-        <div className="shrink-0 px-3 pt-2 border-t border-slate-200 dark:border-slate-800" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
-          {note && <p className="text-xs text-rose-600 mb-1.5" role="alert">{note}</p>}
+        <div className={`shrink-0 px-3 sm:px-5 pt-2 sm:pt-3 border-t ${gate ? 'hidden' : ''} border-slate-200 dark:border-slate-800`} style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
+          {note && !gate && <p className="text-xs text-rose-600 mb-1.5" role="alert">{note}</p>}
+          {left !== null && <p className="text-xs text-slate-500 mb-1.5">{left === 0 ? 'No messages left today. Come back tomorrow.' : `${left} message${left === 1 ? '' : 's'} left today`}</p>}
           {pending && bot.allowFiles !== false && <div className="mb-1.5 flex items-center gap-2 text-xs text-slate-500"><Paperclip className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{pending.name} · will be saved to your Google Drive</span><button type="button" aria-label="Remove file" onClick={() => setPending(null)} disabled={busy}><X className="h-3.5 w-3.5" /></button></div>}
           <div className="flex gap-2">
             {bot.allowFiles !== false && (user
@@ -206,7 +211,7 @@ export function Chat({ slug, embed = false }: { slug: string; embed?: boolean })
             <input className="make-input !text-base" value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); send(); } }} placeholder="Type a message" maxLength={1000} enterKeyHint="send" />
             <button type="button" className="make-btn make-btn-primary shrink-0" aria-label="Send" onClick={send} disabled={busy || (!text.trim() && !pending)}><Send className="h-4 w-4" /></button>
           </div>
-          <p className="text-center text-[11px] text-slate-400 mt-1.5">Made with <a href="/" target="_blank" rel="noopener" className="font-semibold hover:text-indigo-600">MakeAI</a></p>
+          <p className="text-center text-[11px] text-slate-400 mt-1.5 [@media(max-height:520px)]:hidden">Made with <a href="/" target="_blank" rel="noopener" className="font-semibold hover:text-indigo-600">MakeAI</a></p>
         </div>
       </div>
     </div>

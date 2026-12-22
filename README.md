@@ -11,7 +11,7 @@ Make chatbots from your own content and publish them at `makeai.com/<name>`. Par
     cd web && echo VITE_API_BASE_URL=http://localhost:8787 > .env.local && npm run dev
 
 ## Deploy (same steps as MakeTransfer)
-1. **Backend**: push to Git. Render > New > Blueprint (reads `render.yaml`). Env vars: `GEMINI_API_KEY`,
+1. **Backend**: push to Git. Render > New > Blueprint (reads `render.yaml`). Env vars (`GEMINI_API_KEY` is no longer needed: each chatbot owner adds their own key; owners' keys are stored encrypted using your service account. Only if you set `KEY_SECRET` BEFORE the first key is saved, it is used instead, and it must never change afterwards):
    `FIREBASE_SERVICE_ACCOUNT` (key JSON of the SAME Firebase project as `web/src/firebase-config.json`), `ORIGIN`
    (site URLs, comma separated, e.g. `https://makeai.web.app,https://makeai.com`).
    If your Render URL is not `https://makeai-api.onrender.com`, edit `web/.env.production`.
@@ -40,3 +40,8 @@ The text box (up to 200,000 characters) is saved on the chatbot. Text read from 
 ## Published chatbot pages
 `/<name>` is a standalone page: no MakeAI header or menu, its own tab title and icon (bot's first letter), light/dark switch, and a small "Made with MakeAI" credit.
 Owners can add "How should it behave?" instructions (for example "You are a friendly tutor for Class 6").
+
+## Searching big libraries (server/kb.js)
+Up to 150,000 characters of uploaded text is given to the AI whole. Above that, each question gets the list of all files (grouped by folder, usually chapters)
+plus the best-matching passages (BM25 ranking; the file name is searchable and "L-6" / "lesson 6" / "chapter 6" boosts that chapter), about 25,000 characters in total.
+ZIP uploads keep the folder in each file name ("Chapter 6 - ... › ebook.pdf") and are read in natural order.

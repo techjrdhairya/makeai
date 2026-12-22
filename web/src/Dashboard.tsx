@@ -8,7 +8,7 @@ import { Builder, BotForm } from './Builder';
 import { Link, useLocation } from './router';
 import { BotAvatar } from './BotLogo';
 
-type Row = { slug: string; name: string; chats?: number; logo?: string };
+type Row = { slug: string; name: string; chats?: number; logo?: string; needsKey?: boolean };
 const tok = (slug: string) => getTokens()[slug];   // chatbots made on this device can be managed without signing in
 
 export function Dashboard() {
@@ -41,7 +41,7 @@ export function Dashboard() {
     </div>
   );
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 sm:py-8">
+    <div className="max-w-3xl lg:max-w-5xl mx-auto px-4 py-6 sm:py-8">
       <div className="flex items-center justify-between gap-2 mb-4">
         <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">My chatbots</h1>
         <div className="flex gap-2">
@@ -64,13 +64,14 @@ export function Dashboard() {
           {!user && <div className="mt-6 max-w-xs mx-auto"><p className="text-xs text-slate-400 mb-2">Already made chatbots before?</p><GoogleButton label="Sign in with Google" /></div>}
         </div>
       )}
-      <div className="space-y-3">
+      <div className="grid gap-3 lg:grid-cols-2">
         {rows?.map(r => (
           <div key={r.slug} className="make-card p-3.5 flex flex-wrap items-center gap-3">
             <BotAvatar logo={r.logo} name={r.name} className="h-10 w-10" />
             <div className="min-w-0 flex-1 basis-40">
               <div className="font-bold truncate">{r.name}</div>
               <div className="font-mono text-xs text-slate-500 truncate">{location.host}/{r.slug}{r.chats !== undefined && ` · ${r.chats} ${r.chats === 1 ? 'chat' : 'chats'}`}</div>
+              {r.needsKey && <Link to={`/dashboard?edit=${r.slug}`} className="text-xs font-semibold text-amber-600">Not answering yet: add your Gemini key</Link>}
             </div>
             {confirm === r.slug ? (
               <div className="flex gap-2 items-center text-sm"><span>Delete?</span>

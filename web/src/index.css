@@ -5,3 +5,5 @@
 html { -webkit-text-size-adjust: 100%; }
 body { overflow-x: hidden; }
 @media (max-width: 640px) { html { font-size: 14.5px; } }
+
+.overscroll-contain { scrollbar-width: thin; }

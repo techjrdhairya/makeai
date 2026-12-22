@@ -39,7 +39,7 @@ export function pickTemplate(t: typeof templates[number]) { try { sessionStorage
 export function Home() {
   useTitle('');
   return (<>
-    <section className="make-gradient-soft"><div className="max-w-5xl mx-auto px-4 pt-9 pb-11 sm:pt-14 sm:pb-16 text-center">
+    <section className="make-gradient-soft"><div className="max-w-5xl xl:max-w-6xl mx-auto px-4 pt-9 pb-11 sm:pt-14 sm:pb-16 text-center">
       <span className="make-chip">Make your own AI chatbot</span>
       <h1 className="mt-4 text-3xl sm:text-6xl font-extrabold tracking-tight">Turn your content into a <span className="make-gradient-text">chatbot</span></h1>
       <p className="mt-4 text-lg text-slate-600 dark:text-slate-300 max-w-xl mx-auto">Name it, paste what it should know, and publish it to its own link in under a minute.</p>
@@ -47,24 +47,24 @@ export function Home() {
         <Link to="/create" className="make-btn make-btn-gradient h-11 sm:h-12 px-5 sm:px-6 text-sm sm:text-base">Create your chatbot</Link>
         <Link to="/templates" className="make-btn make-btn-secondary h-11 sm:h-12 px-5 sm:px-6 text-sm sm:text-base">Browse templates</Link>
       </div></div></section>
-    <section className="max-w-5xl mx-auto px-4 py-9 sm:py-14">
+    <section className="max-w-5xl xl:max-w-6xl mx-auto px-4 py-9 sm:py-14">
       <h2 className="text-2xl font-extrabold tracking-tight text-center">How it works</h2>
       <div className="grid sm:grid-cols-3 gap-4 mt-8">{steps.map(({ Icon, t, d }, i) => (
         <div key={t} className="make-card p-5"><div className="h-10 w-10 rounded-xl make-gradient text-white grid place-items-center"><Icon className="h-5 w-5" /></div>
           <h3 className="font-bold mt-3">{i + 1}. {t}</h3><p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{d}</p></div>))}</div>
     </section>
-    <section className="max-w-5xl mx-auto px-4 pb-9 sm:pb-14">
+    <section className="max-w-5xl xl:max-w-6xl mx-auto px-4 pb-9 sm:pb-14">
       <div className="flex items-end justify-between"><h2 className="text-2xl font-extrabold tracking-tight">Start from a template</h2><Link to="/templates" className="text-sm font-semibold text-indigo-600 dark:text-indigo-300">See all</Link></div>
       <div className="grid sm:grid-cols-3 gap-4 mt-6">{templates.slice(0, 3).map(t => (
         <button key={t.id} onClick={() => pickTemplate(t)} className="make-card p-5 text-left hover:border-indigo-400 transition-colors">
           <div className="text-2xl">{t.emoji}</div><h3 className="font-bold mt-2">{t.title}</h3><p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{t.blurb}</p></button>))}</div>
     </section>
-    <section className="max-w-5xl mx-auto px-4 pb-9 sm:pb-14">
+    <section className="max-w-5xl xl:max-w-6xl mx-auto px-4 pb-9 sm:pb-14">
       <h2 className="text-2xl font-extrabold tracking-tight text-center">Why MakeAI</h2>
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-8">{features.slice(0, 6).map(({ Icon, t, d }) => (
         <div key={t} className="make-card p-5"><Icon className="h-5 w-5 text-indigo-600 dark:text-indigo-300" /><h3 className="font-bold mt-2">{t}</h3><p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{d}</p></div>))}</div>
     </section>
-    <section className="max-w-5xl mx-auto px-4 pb-10 sm:pb-16"><div className="make-gradient rounded-2xl text-white text-center p-6 sm:p-12">
+    <section className="max-w-5xl xl:max-w-6xl mx-auto px-4 pb-10 sm:pb-16"><div className="make-gradient rounded-2xl text-white text-center p-6 sm:p-12">
       <h2 className="text-xl sm:text-3xl font-extrabold tracking-tight">Ready to make yours?</h2><p className="mt-2 opacity-90">It takes less than a minute, and you do not need an account.</p>
       <Link to="/create" className="make-btn bg-white text-indigo-700 hover:bg-slate-100 mt-6 h-11 sm:h-12 px-5 sm:px-6 text-sm sm:text-base">Create your chatbot</Link></div></section>
   </>);
@@ -122,6 +122,7 @@ export const About = () => (<Page title="About MakeAI" lead="A small, friendly t
 
 export const Privacy = () => (<Page title="Privacy" lead="Plain-language summary. Have this reviewed before you rely on it.">
   <H>What we store</H><P>For each chatbot: its name, link, greeting and the content you paste, plus a chat counter. If you sign in with Google we keep your account ID so we can show your chatbots.</P>
+  <H>Gemini API keys</H><P>Each chatbot owner adds their own Gemini API key. It is stored encrypted, never shown again, and used only to answer that chatbot’s visitors and read its files, so the usage counts on the owner’s Google quota.</P>
   <H>Chat messages</H><P>Visitors’ messages are sent to Google’s Gemini API to produce an answer. Guests’ conversations are not saved. If you sign in on a chatbot, we save your last 10 chats with it so you can return to them; you can delete them from the chat menu. Files you attach in a chat are saved to your own Google Drive; we keep only the file name and Drive ID, and send the file’s text to Gemini to answer you. Files uploaded while creating a chatbot are opened in your browser. Only scanned PDFs and photos are sent to Gemini to read their text. Those files are not stored; only the text you keep in the box is saved.</P>
   <H>Your content is visible through the chatbot</H><P>Anyone with the link can chat with it, so do not paste secrets or personal data you do not want revealed.</P>
   <H>Deleting</H><P>Sign in and delete a chatbot from My chatbots. Its content is removed from our database.</P></Page>);

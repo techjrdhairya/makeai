@@ -4,6 +4,7 @@ import rateLimit from 'express-rate-limit';
 import admin from 'firebase-admin';
 import crypto from 'node:crypto';
 import mammoth from 'mammoth';
+import { pieces, buildKb, contextFor } from './kb.js';
 
 let sa;
 try { sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT); sa.private_key = sa.private_key?.replace(/\\n/g, '\n'); }
@@ -11,6 +12,22 @@ catch (e) { console.error('FIREBASE_SERVICE_ACCOUNT is missing or is not valid J
 admin.initializeApp({ credential: admin.credential.cert(sa) });
 const bots = admin.firestore().collection('bots');
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+// Each chatbot owner's Gemini key is stored encrypted (AES-256-GCM). The secret comes from KEY_SECRET, or else from the Firebase service account.
+const SEAL = crypto.createHash('sha256').update(process.env.KEY_SECRET || sa.private_key || 'makeai').digest();
+const seal = text => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', SEAL, iv); const enc = Buffer.concat([c.update(text, 'utf8'), c.final()]); return [iv, c.getAuthTag(), enc].map(b => b.toString('base64')).join('.'); };
+const unseal = packed => { try { const [iv, tag, enc] = packed.split('.').map(x => Buffer.from(x, 'base64')); const d = crypto.createDecipheriv('aes-256-gcm', SEAL, iv); d.setAuthTag(tag); return Buffer.concat([d.update(enc), d.final()]).toString('utf8'); } catch { return null; } };
+const KEY_SHAPE = /^[A-Za-z0-9_-]{20,120}$/;
+/** Asks Google whether the key works before it is saved. Returns an error text, or '' when fine. */
+async function keyProblem(key) {
+  if (typeof key !== 'string' || !KEY_SHAPE.test(key.trim())) return 'That does not look like a Gemini API key. Copy it from Google AI Studio.';
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key.trim() } });
+    if (r.ok) return '';
+    if (r.status === 400 || r.status === 403) return 'Google says this API key is not valid. Check that you copied all of it, and that the Gemini API is enabled for it.';
+    if (r.status === 429) return '';                       // key is real, just busy right now
+    return `Could not check the key right now (Google ${r.status}). Try again.`;
+  } catch { return 'Could not reach Google to check the key. Try again.'; }
+}
 const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);   // Express 4 does not catch async errors
 const fail = (res, code, error) => res.status(code).json({ error });
 process.on('unhandledRejection', e => console.error('unhandledRejection', e));
@@ -30,7 +47,10 @@ function cleanBot(b = {}) {
   if (logo && !(/^icon:[a-z0-9-]{1,30}:\d{1,2}$/.test(logo) || (logo.length <= 120_000 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo)))) return { error: 'That logo is not valid. Pick an icon or upload a PNG, JPG or WebP picture.' };
   const typingText = typeof b.typingText === 'string' ? b.typingText.trim().slice(0, 60) : '';
   const allowFiles = b.allowFiles !== false;
-  return { name, content, greeting, instructions, description, logo, typingText, allowFiles };
+  const lim = Number(b.dailyLimit ?? 0);
+  if (!Number.isFinite(lim) || lim < 0 || lim > 100000) return { error: 'Daily messages per visitor must be between 1 and 100,000, or unlimited.' };
+  const dailyLimit = Math.floor(lim);                    // 0 means unlimited
+  return { name, content, greeting, instructions, description, logo, typingText, allowFiles, dailyLimit };
 }
 
 const app = express();
@@ -69,10 +89,13 @@ app.get('/api/check-slug/:slug', wrap(async (req, res) => {
 app.post('/api/bots', createLimiter, wrap(async (req, res) => {
   const b = cleanBot(req.body); if (b.error) return fail(res, 400, b.error);
   const slug = req.body.slug;
+  const keyText = typeof req.body.geminiKey === 'string' ? req.body.geminiKey.trim() : '';
+  if (!keyText) return fail(res, 400, 'Add your Gemini API key. Your chatbot uses it to answer, so the usage is on your Google quota.');
+  const bad = await keyProblem(keyText); if (bad) return fail(res, 400, bad);
   if (!validSlug(slug)) return fail(res, 400, 'That link is not allowed. Use 3–40 letters, numbers or dashes.');
   const editToken = crypto.randomBytes(24).toString('hex');
   try {
-    await bots.doc(slug).create({ ...b, tokenHash: sha(editToken), ownerUid: req.uid || null, chats: 0, createdAt: admin.firestore.FieldValue.serverTimestamp() });
+    await bots.doc(slug).create({ ...b, geminiKey: seal(keyText), keyLast4: keyText.slice(-4), tokenHash: sha(editToken), ownerUid: req.uid || null, chats: 0, createdAt: admin.firestore.FieldValue.serverTimestamp() });
   } catch (e) {
     if (e.code === 6) return fail(res, 409, 'That link is already taken. Try another.');
     throw e;
@@ -83,16 +106,19 @@ app.post('/api/bots', createLimiter, wrap(async (req, res) => {
 app.get('/api/bots/:slug', wrap(async (req, res) => {
   const s = await bots.doc(req.params.slug).get();
   if (!s.exists) return fail(res, 404, 'Not found');
-  const { name, greeting, description, logo, typingText, allowFiles } = s.data(); res.json({ name, greeting, description: description || '', logo: logo || '', typingText: typingText || '', allowFiles: allowFiles !== false });
+  const { name, greeting, description, logo, typingText, allowFiles, dailyLimit, geminiKey } = s.data(); res.json({ name, greeting, description: description || '', logo: logo || '', typingText: typingText || '', allowFiles: allowFiles !== false, dailyLimit: dailyLimit || 0, needSignIn: (dailyLimit || 0) > 0, ready: !!geminiKey });
 }));
 
 app.get('/api/bots/:slug/manage', wrap(async (req, res) => {
   const o = await owned(req, res); if (!o) return;
-  const { name, greeting, content, instructions, description, logo, typingText, allowFiles } = o.data; res.json({ slug: req.params.slug, name, greeting, content, instructions: instructions || '', description: description || '', logo: logo || '', typingText: typingText || '', allowFiles: allowFiles !== false });
+  const { name, greeting, content, instructions, description, logo, typingText, allowFiles, dailyLimit, geminiKey, keyLast4 } = o.data; res.json({ slug: req.params.slug, name, greeting, content, instructions: instructions || '', description: description || '', logo: logo || '', typingText: typingText || '', allowFiles: allowFiles !== false, dailyLimit: dailyLimit || 0, hasKey: !!geminiKey, keyLast4: keyLast4 || '' });   // the key itself is never sent back
 }));
 app.put('/api/bots/:slug', wrap(async (req, res) => {
   const o = await owned(req, res); if (!o) return;
   const b = cleanBot(req.body); if (b.error) return fail(res, 400, b.error);
+  const keyText = typeof req.body.geminiKey === 'string' ? req.body.geminiKey.trim() : '';
+  if (keyText) { const bad = await keyProblem(keyText); if (bad) return fail(res, 400, bad); Object.assign(b, { geminiKey: seal(keyText), keyLast4: keyText.slice(-4) }); }
+  else if (!o.data.geminiKey) return fail(res, 400, 'Add your Gemini API key. Your chatbot needs it to answer.');
   await o.ref.update(b); res.json({ slug: req.params.slug });
 }));
 app.delete('/api/bots/:slug', wrap(async (req, res) => {
@@ -103,7 +129,7 @@ app.delete('/api/bots/:slug', wrap(async (req, res) => {
 app.get('/api/my/bots', wrap(async (req, res) => {
   if (!req.uid) return fail(res, 401, 'Sign in first.');
   const snap = await bots.where('ownerUid', '==', req.uid).get();
-  const list = snap.docs.map(d => { const x = d.data(); return { slug: d.id, name: x.name, logo: x.logo || '', chats: x.chats || 0, createdAt: x.createdAt?.toMillis?.() || 0 }; });
+  const list = snap.docs.map(d => { const x = d.data(); return { slug: d.id, name: x.name, logo: x.logo || '', chats: x.chats || 0, needsKey: !x.geminiKey, createdAt: x.createdAt?.toMillis?.() || 0 }; });
   res.json({ bots: list.sort((a, b) => b.createdAt - a.createdAt) });
 }));
 
@@ -124,11 +150,29 @@ app.post('/api/claim', wrap(async (req, res) => {
 const MAX_CHATS = 10, MAX_SAVED = 100;
 const userChats = (slug, uid) => bots.doc(slug).collection('users').doc(uid).collection('chats');
 const validId = s => typeof s === 'string' && /^[A-Za-z0-9_-]{10,100}$/.test(s);
+// Daily message limit per Google account per chatbot (the owner is not limited). The day ends at midnight India time.
+const today = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+const usageRef = (slug, uid) => bots.doc(slug).collection('usage').doc(uid);
+const takeQuota = (ref, limit) => admin.firestore().runTransaction(async t => {      // returns messages left after this one, or -1 when none are left
+  const s = await t.get(ref), day = today(), n = s.exists && s.data().day === day ? s.data().n : 0;
+  if (n >= limit) return -1;
+  t.set(ref, { day, n: n + 1 }); return limit - n - 1;
+});
+const giveBackQuota = ref => admin.firestore().runTransaction(async t => {
+  const s = await t.get(ref); if (s.exists && s.data().day === today() && s.data().n > 0) t.set(ref, { day: s.data().day, n: s.data().n - 1 });
+}).catch(() => {});
+async function messagesLeft(slug, uid, limit) {
+  if (!(limit > 0)) return null;
+  const s = await usageRef(slug, uid).get(), n = s.exists && s.data().day === today() ? s.data().n : 0;
+  return Math.max(0, limit - n);
+}
 const needUser = (req, res, next) => req.uid ? next() : fail(res, 401, 'Sign in first.');
 
 app.get('/api/bots/:slug/chats', needUser, wrap(async (req, res) => {
   const snap = await userChats(req.params.slug, req.uid).orderBy('updatedAt', 'desc').limit(MAX_CHATS).get();
-  res.json({ chats: snap.docs.map(d => ({ id: d.id, title: d.data().title, updatedAt: d.data().updatedAt })) });
+  const b = await bots.doc(req.params.slug).get();
+  const left = b.exists && !isOwner(b.data(), req) ? await messagesLeft(req.params.slug, req.uid, b.data().dailyLimit || 0) : null;
+  res.json({ chats: snap.docs.map(d => ({ id: d.id, title: d.data().title, updatedAt: d.data().updatedAt })), left });
 }));
 app.get('/api/bots/:slug/chats/:id', needUser, wrap(async (req, res) => {
   const d = validId(req.params.id) && await userChats(req.params.slug, req.uid).doc(req.params.id).get();
@@ -143,9 +187,8 @@ app.delete('/api/bots/:slug/chats/:id', needUser, wrap(async (req, res) => {
 const FALLBACK = 'gemini-3.5-flash-lite';
 const BACKUP = 'gemini-3.1-flash-lite';
 /** One place that talks to Gemini. Retries and switches model when one is busy or retired. */
-async function gemini(body, maxOutputTokens = 800, temperature = 0.4) {
-  const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (!key) return { error: [503, 'The AI is not configured yet (missing GEMINI_API_KEY on the server).'] };
+async function gemini(key, body, maxOutputTokens = 800, temperature = 0.4) {   // key: the chatbot owner's own Gemini key
+  if (!key) return { error: [503, 'This chatbot is not ready yet. Its owner has not added a Gemini API key.'] };
   const post = model => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST', headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
     body: JSON.stringify({ ...body, generationConfig: { maxOutputTokens, temperature, ...(/2\.5-flash/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}) } }),
@@ -163,6 +206,7 @@ async function gemini(body, maxOutputTokens = 800, temperature = 0.4) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
     console.error('gemini', r.status, JSON.stringify(j));
+    if (r.status === 403 || (r.status === 400 && /api key/i.test(String(j.error?.message)))) return { error: [502, "This chatbot's Gemini key is not working. Please tell its owner."] };
     if (r.status === 429 || r.status === 503) return { error: [503, 'I am getting too many questions right now. Please try again in a minute.'] };
     return { error: [502, `The AI service returned an error (Gemini ${r.status}: ${String(j.error?.message || 'error').slice(0, 140)}).`] };
   }
@@ -171,20 +215,6 @@ async function gemini(body, maxOutputTokens = 800, temperature = 0.4) {
   return { text };
 }
 
-const CHUNK = 3000;                              // characters per saved piece
-// ── searchable pieces ──
-const STOP = new Set('the and for are but not you all can had her was one our out has have this that with from they will what when where which who how why does did your about into than then them these those there their would could should been being were its it is in on at to of a an as be by or if so do we i me my he she us up no yes'.split(' '));
-const terms = text => [...new Set((String(text).toLowerCase().match(/[\p{L}\p{N}]{2,}|\p{N}/gu) || []).map(w => (w.length > 4 && w.endsWith('s') ? w.slice(0, -1) : w)).filter(w => !STOP.has(w)))];
-/** Cut text into ~3,000 character pieces at paragraph / line / sentence ends. */
-function* pieces(text) {
-  let i = 0;
-  while (i < text.length) {
-    let end = Math.min(i + CHUNK, text.length);
-    if (end < text.length) { const cut = Math.max(text.lastIndexOf('\n', end), text.lastIndexOf('. ', end)); if (cut > i + CHUNK / 2) end = cut + 1; }
-    const t = text.slice(i, end).trim(); if (t) yield t;
-    i = end;
-  }
-}
 class Saver {   // writes pieces to Firestore in batches and stops at the per-chatbot text cap
   constructor(ref, fileId, fileName, room, startN = 0) { this.col = ref.collection('chunks'); this.fileId = fileId; this.fileName = fileName; this.room = room; this.chars = 0; this.n = startN; this.batch = []; this.full = false; }
   async add(text) {
@@ -205,40 +235,27 @@ class Saver {   // writes pieces to Firestore in batches and stops at the per-ch
 // ── what the chatbot can see of the uploaded files ──
 // All saved pieces of a chatbot are kept in memory (refreshed when its files change). A small knowledge base is given to the AI whole,
 // so questions like "how many chapters" work. A big one is searched: best-matching pieces plus the start of every file (contents page).
-const FULL_CTX = 150_000, TOP_PIECES = 14;
 const kb = new Map(); let kbChars = 0;
 async function loadKb(ref, slug, ver) {
   const hit = kb.get(slug);
   if (hit && hit.ver === ver) { kb.delete(slug); kb.set(slug, hit); return hit; }
   if (hit) { kbChars -= hit.chars; kb.delete(slug); }
-  const pcs = (await ref.collection('chunks').get()).docs.map(x => x.data()).sort((a, b) => a.fileName < b.fileName ? -1 : a.fileName > b.fileName ? 1 : a.fileId < b.fileId ? -1 : a.fileId > b.fileId ? 1 : a.n - b.n);
-  const df = new Map(), chars = pcs.reduce((n, c) => n + c.text.length, 0);
-  for (const c of pcs) { c.terms = new Set(terms(c.text)); for (const t of c.terms) df.set(t, (df.get(t) || 0) + 1); }
-  const entry = { ver, pcs, df, chars }; kb.set(slug, entry); kbChars += chars;
+  const entry = { ver, ...buildKb((await ref.collection('chunks').get()).docs.map(x => x.data())) };
+  kb.set(slug, entry); kbChars += entry.chars;
   while (kbChars > 40_000_000 && kb.size > 1) { const [k, v] = kb.entries().next().value; kb.delete(k); kbChars -= v.chars; }   // forget the least recently used
   return entry;
 }
-async function fileContext(ref, slug, ver, question) {
-  const { pcs, df, chars } = await loadKb(ref, slug, ver);
-  if (!pcs.length) return '';
-  let pick = pcs;
-  if (chars > FULL_CTX) {
-    const q = terms(question).filter(t => df.has(t)), idf = t => Math.log(1 + pcs.length / df.get(t));
-    const score = c => q.reduce((n, t) => n + (c.terms.has(t) ? idf(t) : 0), 0);
-    const keep = new Set(pcs.filter(c => c.n < 2));                                       // start of each file
-    [...pcs].sort((a, b) => score(b) - score(a)).slice(0, TOP_PIECES).filter(c => score(c) > 0).forEach(c => keep.add(c));
-    pick = pcs.filter(c => keep.has(c));
-  }
-  let out = 'Uploaded files:', last = '';
-  for (const c of pick) { if (c.fileName !== last) { out += `\n\n=== ${c.fileName} ===`; last = c.fileName; } out += '\n' + c.text; }
-  return out;
-}
+const fileContext = async (ref, slug, ver, question) => contextFor(await loadKb(ref, slug, ver), question);
 
 
 app.post('/api/chat/:slug', wrap(async (req, res) => {
   const ref = bots.doc(req.params.slug), d = await ref.get();
   if (!d.exists) return fail(res, 404, 'Not found');
-  const { name, content, instructions } = d.data();
+  const { name, content, instructions, dailyLimit, geminiKey } = d.data();
+  const key = geminiKey && unseal(geminiKey);
+  if (!key) return fail(res, 503, 'This chatbot is not ready yet. Its owner has not added a Gemini API key.');
+  const limit = dailyLimit || 0, owner = isOwner(d.data(), req);
+  if (limit > 0 && !req.uid) return fail(res, 401, 'Sign in with Google to chat with this chatbot.');
   const clean = list => (Array.isArray(list) ? list : [])
     .filter(m => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string');
   const sent = clean(req.body?.messages);
@@ -275,8 +292,13 @@ ${content}${docs ? '\n\n' + docs : ''}
 </material>`;
   const contents = messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
   if (files.length) contents.at(-1).parts.unshift({ text: `<user_files>\n${files.map(f => `[${f.name}]\n${f.text}`).join('\n\n')}\n</user_files>` });
-  const out = await gemini({ systemInstruction: { parts: [{ text: system }] }, contents });
-  if (out.error) return fail(res, ...out.error);
+  let left = null, usage = null;
+  if (limit > 0 && !owner) {
+    usage = usageRef(req.params.slug, req.uid); left = await takeQuota(usage, limit);
+    if (left < 0) return fail(res, 429, `You have used all ${limit} messages for today. Please come back tomorrow (it resets at midnight India time).`);
+  }
+  const out = await gemini(key, { systemInstruction: { parts: [{ text: system }] }, contents });
+  if (out.error) { if (usage) await giveBackQuota(usage); return fail(res, ...out.error); }
   ref.update({ chats: admin.firestore.FieldValue.increment(1) }).catch(() => {});
   const reply = out.text || "Sorry, I can't answer that one.";
 
@@ -296,7 +318,7 @@ ${content}${docs ? '\n\n' + docs : ''}
       await Promise.all(snap.docs.slice(MAX_CHATS).map(d => d.ref.delete()));
     }
   } catch (e) { console.error('save chat', e); }
-  res.json({ reply, chatId });
+  res.json({ reply, chatId, left });
 }));
 
 // ───────── Text of uploaded files ─────────
@@ -346,14 +368,19 @@ app.post('/api/extract', rateLimit({ windowMs: 3600_000, limit: 40, message: lim
   const buf = req.body;
   if (!Buffer.isBuffer(buf) || !buf.length) return fail(res, 400, 'No file received.');
   const name = decodeURIComponent(req.get('x-filename') || 'file'), ext = (name.split('.').pop() || '').toLowerCase();
-  let text = '';
+  let text = '', key = null;
   if (ext === 'docx') text = (await mammoth.extractRawText({ buffer: buf })).value;
   else if (['txt', 'md', 'csv', 'json', 'html', 'htm'].includes(ext)) text = buf.toString('utf8');
   else if (ext === 'pdf' || IMG[ext]) {
+    // Scans and photos are read with the chatbot owner's key: the chatbot's own (owner, or a signed-in visitor) or the key typed in the builder
+    const slug = req.get('x-bot-slug');
+    if (slug) { const s = await bots.doc(slug).get(), b = s.exists && s.data(); if (b && b.geminiKey && (isOwner(b, req) || (req.uid && b.allowFiles !== false))) key = unseal(b.geminiKey); }
+    else if (KEY_SHAPE.test(req.get('x-gemini-key') || '')) key = req.get('x-gemini-key');
+    if (!key) return fail(res, 400, slug ? 'Sign in to use scanned PDFs and photos in this chatbot.' : 'Add your Gemini API key first, so scans and photos can be read.');
     const prompt = ext === 'pdf'
       ? 'Transcribe all readable text from this document as plain text. Keep headings, lists and tables readable. Do not summarise, translate or add commentary.'
       : 'Transcribe all text visible in this image as plain text. If it has no text, describe what it shows in one or two factual sentences. No commentary.';
-    const out = await gemini({ contents: [{ role: 'user', parts: [{ inlineData: { mimeType: ext === 'pdf' ? 'application/pdf' : IMG[ext], data: buf.toString('base64') } }, { text: prompt }] }] }, 32768, 0);
+    const out = await gemini(key, { contents: [{ role: 'user', parts: [{ inlineData: { mimeType: ext === 'pdf' ? 'application/pdf' : IMG[ext], data: buf.toString('base64') } }, { text: prompt }] }] }, 32768, 0);
     if (out.error) return fail(res, ...out.error);
     text = out.text;
   } else return fail(res, 415, 'Unsupported file type. Use PDF, Word (.docx), text or an image.');

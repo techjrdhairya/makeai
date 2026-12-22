@@ -6,7 +6,7 @@ import { expandZip } from './zip';
 import { Link, go } from './router';
 import { LogoPicker } from './BotLogo';
 
-export type BotForm = { slug: string; name: string; content: string; greeting: string; instructions?: string; description?: string; logo?: string; typingText?: string; allowFiles?: boolean };
+export type BotForm = { slug: string; name: string; content: string; greeting: string; instructions?: string; description?: string; logo?: string; typingText?: string; allowFiles?: boolean; dailyLimit?: number; hasKey?: boolean; keyLast4?: string };
 
 export function Builder({ edit, initial }: { edit?: BotForm; initial?: Partial<BotForm> }) {
   const [name, setName] = useState(edit?.name ?? initial?.name ?? ''); const [slug, setSlug] = useState(''); const [touched, setTouched] = useState(false);
@@ -14,6 +14,10 @@ export function Builder({ edit, initial }: { edit?: BotForm; initial?: Partial<B
   const [description, setDescription] = useState(edit?.description ?? initial?.description ?? ''); const [logo, setLogo] = useState(edit?.logo ?? initial?.logo ?? '');
   const [typingText, setTypingText] = useState(edit?.typingText ?? initial?.typingText ?? ''); const [allowFiles, setAllowFiles] = useState(edit?.allowFiles ?? initial?.allowFiles ?? true);
   const [instructions, setInstructions] = useState(edit?.instructions ?? initial?.instructions ?? '');
+  const [geminiKey, setGeminiKey] = useState('');
+  const [unlimited, setUnlimited] = useState(edit ? !edit.dailyLimit : false); const [limit, setLimit] = useState(String(edit?.dailyLimit || 30));
+  const dailyLimit = unlimited ? 0 : Math.max(1, Math.floor(Number(limit) || 0));
+  const extractOpts = () => ({ key: geminiKey.trim() || undefined, slug: edit?.slug, token: edit ? getTokens()[edit.slug] : undefined });
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [done, setDone] = useState(''); const [copied, setCopied] = useState(false);
   const [free, setFree] = useState<boolean | null>(null);
   type F = { id: number; name: string; status: 'reading' | 'ready' | 'sending' | 'done' | 'error'; text?: string; msg?: string };
@@ -36,7 +40,7 @@ export function Builder({ edit, initial }: { edit?: BotForm; initial?: Partial<B
     for (const f of all) {
       const id = Math.random(); setFiles(x => [...x, { id, name: f.name, status: 'reading' }]);
       try {
-        const text = await extractFile(f);
+        const text = await extractFile(f, extractOpts());
         if (!text.trim()) throw new Error('No readable text found in that file.');
         if (edit) {
           set(id, { status: 'sending' });
@@ -66,8 +70,8 @@ export function Builder({ edit, initial }: { edit?: BotForm; initial?: Partial<B
   async function submit() {
     setErr(''); setBusy(true);
     try {
-      if (edit) { await api(`/api/bots/${edit.slug}`, { method: 'PUT', token: getTokens()[edit.slug], body: { name, content, greeting, instructions, description, logo, typingText, allowFiles } }); go('/dashboard'); return; }
-      const d = await api<{ slug: string; editToken: string }>('/api/bots', { method: 'POST', body: { name, slug: finalSlug, content, greeting, instructions, description, logo, typingText, allowFiles } });
+      if (edit) { await api(`/api/bots/${edit.slug}`, { method: 'PUT', token: getTokens()[edit.slug], body: { name, content, greeting, instructions, description, logo, typingText, allowFiles, dailyLimit, geminiKey: geminiKey.trim() } }); go('/dashboard'); return; }
+      const d = await api<{ slug: string; editToken: string }>('/api/bots', { method: 'POST', body: { name, slug: finalSlug, content, greeting, instructions, description, logo, typingText, allowFiles, dailyLimit, geminiKey: geminiKey.trim() } });
       saveToken(d.slug, d.editToken);
       const bad: string[] = [];
       for (const f of files.filter(f => f.status === 'ready')) {
@@ -150,6 +154,21 @@ export function Builder({ edit, initial }: { edit?: BotForm; initial?: Partial<B
         <input className="make-input mt-1.5" value={typingText} onChange={e => setTypingText(e.target.value)} placeholder="Typing…" maxLength={60} />
         <span className="text-xs font-normal text-slate-500">Shown while the answer is on its way, e.g. “Checking the textbook…”</span>
       </label>
+      <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3.5 space-y-3">
+        <label className="block text-sm font-semibold">Your Gemini API key {!edit?.hasKey && <span className="text-rose-600">*</span>}
+          <input type="password" autoComplete="off" spellCheck={false} className="make-input mt-1.5 font-mono" value={geminiKey} onChange={e => setGeminiKey(e.target.value)}
+            placeholder={edit?.hasKey ? `Saved, ends in ${edit.keyLast4}. Paste a new key to replace it` : 'AIza…'} />
+          <span className="text-xs font-normal text-slate-500">Your chatbot answers using your own key, so every message counts on your Google quota, never ours. Get a free key at <a className="underline" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. It is stored encrypted and never shown again.</span>
+        </label>
+        <div className="text-sm">
+          <span className="font-semibold">Messages per visitor, per day</span>
+          <div className="flex items-center gap-3 mt-1.5">
+            <input type="number" inputMode="numeric" min={1} max={100000} className="make-input w-28" value={limit} disabled={unlimited} onChange={e => setLimit(e.target.value)} aria-label="Messages per visitor per day" />
+            <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" className="h-4 w-4 accent-indigo-600" checked={unlimited} onChange={e => setUnlimited(e.target.checked)} />Unlimited</label>
+          </div>
+          <span className="text-xs text-slate-500 block mt-1">{unlimited ? 'Anyone can chat without signing in, with no limit. Heavy use can use up your Gemini quota.' : 'Visitors sign in with Google, and each account gets this many messages a day (resets at midnight India time). You, the owner, are not limited.'}</span>
+        </div>
+      </div>
       <label className="flex items-start gap-3 text-sm cursor-pointer">
         <input type="checkbox" className="mt-1 h-4 w-4 accent-indigo-600" checked={allowFiles} onChange={e => setAllowFiles(e.target.checked)} />
         <span><span className="font-semibold">Let visitors attach files</span><br /><span className="text-xs text-slate-500">Signed-in visitors can send a file (PDF, Word, text, image) with their question. Turn this off to hide the attach button.</span></span>
@@ -158,7 +177,7 @@ export function Builder({ edit, initial }: { edit?: BotForm; initial?: Partial<B
         <input className="make-input mt-1.5" value={greeting} onChange={e => setGreeting(e.target.value)} placeholder="Hi! Ask me anything." maxLength={200} />
       </label>
       {err && <p className="text-sm text-rose-600" role="alert">{err}</p>}
-      <button className="make-btn make-btn-gradient w-full" disabled={busy || working || pendingChars > MAX_FILE_TEXT || !name.trim() || finalSlug.length < 3 || (content.trim().length < 20 && !hasFiles) || (!edit && free === false)} onClick={submit}>
+      <button className="make-btn make-btn-gradient w-full" disabled={busy || working || pendingChars > MAX_FILE_TEXT || (!edit?.hasKey && geminiKey.trim().length < 20) || !name.trim() || finalSlug.length < 3 || (content.trim().length < 20 && !hasFiles) || (!edit && free === false)} onClick={submit}>
         {busy ? (files.some(f => f.status === 'sending') ? 'Adding files…' : 'Saving…') : edit ? 'Save changes' : 'Publish chatbot'}
       </button>
     </div>
