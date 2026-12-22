@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { Menu, Paperclip, Send, Trash2, X } from 'lucide-react';
+import { BotAvatar, faviconFor } from './BotLogo';
 import { authErrorText, botAuth, finishRedirect, signInGoogle } from './firebase';
 import { GoogleIcon } from './GoogleButton';
 import { driveToken, forgetDrive, readFromDrive, saveToDrive } from './drive';
@@ -14,9 +15,6 @@ type Msg = { role: 'user' | 'assistant'; content: string; error?: boolean; file?
 const MAX_UPLOAD = 20 * 1024 * 1024;
 const TYPES = '.pdf,.docx,.txt,.md,.csv,.json,.html,.png,.jpg,.jpeg,.webp';
 
-const faviconFor = (letter: string) => 'data:image/svg+xml,' + encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f46e5"/><stop offset="1" stop-color="#db2777"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#g)"/><text x="32" y="45" font-size="34" font-weight="700" text-anchor="middle" fill="#fff" font-family="system-ui,sans-serif">${letter}</text></svg>`);
-
 /** Tiny formatter: **bold** and "* item" bullets, so tutor answers read well. */
 function Rich({ text }: { text: string }) {
   return <>{text.split('\n').map((line, i) => {
@@ -28,7 +26,7 @@ function Rich({ text }: { text: string }) {
 }
 
 export function Chat({ slug, embed = false }: { slug: string; embed?: boolean }) {
-  const [bot, setBot] = useState<{ name: string; greeting: string } | null>(null);
+  const [bot, setBot] = useState<{ name: string; greeting: string; description?: string; logo?: string; typingText?: string; allowFiles?: boolean } | null>(null);
   const [state, setState] = useState<'loading' | 'ok' | 'missing' | 'offline'>('loading');
   const [msgs, setMsgs] = useState<Msg[]>([]); const [text, setText] = useState(''); const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -40,11 +38,10 @@ export function Chat({ slug, embed = false }: { slug: string; embed?: boolean })
   const files = useRef<FileRef[]>([]);                    // the last 3 files of the open chat
   const uid = useRef<string | undefined>(undefined);
   const base = `/api/bots/${encodeURIComponent(slug)}`;
-  const letter = (bot?.name.trim()[0] || '?').toUpperCase().replace(/[<>&"']/g, '•');
 
   useEffect(() => {
     let alive = true; setState('loading');
-    api<{ name: string; greeting: string }>(`/api/bots/${encodeURIComponent(slug)}`)
+    api<{ name: string; greeting: string; description?: string; logo?: string; typingText?: string; allowFiles?: boolean }>(`/api/bots/${encodeURIComponent(slug)}`)
       .then(b => { if (!alive) return; setBot(b); setMsgs([{ role: 'assistant', content: String(b.greeting) }]); setState('ok'); })
       .catch(e => alive && setState(/Not found/.test(e.message) ? 'missing' : 'offline'));
     return () => { alive = false; };
@@ -55,10 +52,13 @@ export function Chat({ slug, embed = false }: { slug: string; embed?: boolean })
     if (!bot) return;
     const links = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]'));
     const old = links.map(l => [l.href, l.type] as const), oldTitle = document.title;
-    links.forEach(l => { l.href = faviconFor(letter); l.type = 'image/svg+xml'; l.removeAttribute('sizes'); });
+    const fav = faviconFor(bot.logo, bot.name);
+    links.forEach(l => { l.href = fav.href; l.type = fav.type; l.removeAttribute('sizes'); });
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="description"]'); const oldDesc = meta?.content ?? null;
+    if (bot.description) { if (!meta) { meta = document.createElement('meta'); meta.name = 'description'; document.head.appendChild(meta); } meta.content = bot.description; }
     document.title = bot.name;
-    return () => { links.forEach((l, i) => { l.href = old[i][0]; l.type = old[i][1]; }); document.title = oldTitle; };
-  }, [bot, letter]);
+    return () => { links.forEach((l, i) => { l.href = old[i][0]; l.type = old[i][1]; }); document.title = oldTitle; if (meta && bot.description) { if (oldDesc === null) meta.remove(); else meta.content = oldDesc; } };
+  }, [bot]);
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs, busy]);
 
   const greet = (): Msg[] => (bot ? [{ role: 'assistant', content: String(bot.greeting) }] : []);
@@ -160,11 +160,11 @@ export function Chat({ slug, embed = false }: { slug: string; embed?: boolean })
       </div></div></div>
   );
   return (
-    <div className="h-dvh bg-slate-100 dark:bg-slate-950">
+    <div className="fixed inset-0 bg-white dark:bg-slate-900 sm:bg-slate-100 sm:dark:bg-slate-950">
       <div className="mx-auto max-w-2xl h-full flex flex-col bg-white dark:bg-slate-900 sm:border-x border-slate-200 dark:border-slate-800">
         <header className="shrink-0 flex items-center gap-3 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800" style={{ paddingTop: 'max(0.625rem, env(safe-area-inset-top))' }}>
-          <span className="h-10 w-10 rounded-full make-gradient grid place-items-center text-white font-extrabold shrink-0">{letter}</span>
-          <div className="min-w-0 flex-1"><h1 className="font-bold truncate leading-tight">{bot.name}</h1><p className="text-xs text-emerald-600">Online</p></div>
+          <BotAvatar logo={bot.logo} name={bot.name} className="h-10 w-10" />
+          <div className="min-w-0 flex-1"><h1 className="font-bold truncate leading-tight">{bot.name}</h1>{bot.description ? <p className="text-xs text-slate-500 line-clamp-2">{bot.description}</p> : <p className="text-xs text-emerald-600">Online</p>}</div>
           {!embed && <ThemeToggle />}
           {user
             ? <button type="button" className="make-btn make-btn-ghost shrink-0" aria-label="My chats" onClick={() => setMenu(!menu)}>{menu ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
@@ -193,16 +193,16 @@ export function Chat({ slug, embed = false }: { slug: string; embed?: boolean })
               <div className={`max-w-[85%] break-words rounded-2xl px-3.5 py-2 text-[15px] leading-relaxed ${m.role === 'user' ? 'bg-indigo-600 text-white rounded-br-md' : m.error ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300 rounded-bl-md' : 'bg-slate-100 dark:bg-slate-800 rounded-bl-md'}`}>{m.file && <a href={`https://drive.google.com/file/d/${m.file.driveId}/view`} target="_blank" rel="noopener" className="flex items-center gap-1.5 text-sm underline mb-1"><Paperclip className="h-3.5 w-3.5 shrink-0" />{m.file.name}</a>}<Rich text={m.content} /></div>
             </div>
           ))}
-          {busy && <div className="flex"><div className="rounded-2xl rounded-bl-md px-3.5 py-2 text-[15px] bg-slate-100 dark:bg-slate-800 text-slate-500">Typing…</div></div>}
+          {busy && <div className="flex"><div className="rounded-2xl rounded-bl-md px-3.5 py-2 text-[15px] bg-slate-100 dark:bg-slate-800 text-slate-500">{bot.typingText || 'Typing…'}</div></div>}
           <div ref={end} />
         </div>
         <div className="shrink-0 px-3 pt-2 border-t border-slate-200 dark:border-slate-800" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
           {note && <p className="text-xs text-rose-600 mb-1.5" role="alert">{note}</p>}
-          {pending && <div className="mb-1.5 flex items-center gap-2 text-xs text-slate-500"><Paperclip className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{pending.name} · will be saved to your Google Drive</span><button type="button" aria-label="Remove file" onClick={() => setPending(null)} disabled={busy}><X className="h-3.5 w-3.5" /></button></div>}
+          {pending && bot.allowFiles !== false && <div className="mb-1.5 flex items-center gap-2 text-xs text-slate-500"><Paperclip className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{pending.name} · will be saved to your Google Drive</span><button type="button" aria-label="Remove file" onClick={() => setPending(null)} disabled={busy}><X className="h-3.5 w-3.5" /></button></div>}
           <div className="flex gap-2">
-            {user
+            {bot.allowFiles !== false && (user
               ? <label className="make-btn make-btn-secondary shrink-0 cursor-pointer" aria-label="Attach a file"><Paperclip className="h-4 w-4" /><input type="file" className="sr-only" accept={TYPES} disabled={busy} onChange={e => { pick(e.target.files?.[0]); e.target.value = ''; }} /></label>
-              : <button type="button" className="make-btn make-btn-secondary shrink-0" aria-label="Sign in to attach a file" onClick={() => setNote('Sign in with Google (top right) to upload files.')}><Paperclip className="h-4 w-4" /></button>}
+              : <button type="button" className="make-btn make-btn-secondary shrink-0" aria-label="Sign in to attach a file" onClick={() => setNote('Sign in with Google (top right) to upload files.')}><Paperclip className="h-4 w-4" /></button>)}
             <input className="make-input !text-base" value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); send(); } }} placeholder="Type a message" maxLength={1000} enterKeyHint="send" />
             <button type="button" className="make-btn make-btn-primary shrink-0" aria-label="Send" onClick={send} disabled={busy || (!text.trim() && !pending)}><Send className="h-4 w-4" /></button>
           </div>

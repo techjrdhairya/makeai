@@ -25,7 +25,12 @@ function cleanBot(b = {}) {
   if (content.length > MAX_TYPED) return { error: `The text box takes up to ${MAX_TYPED.toLocaleString()} characters. Upload a file for more.` };
   const greeting = (typeof b.greeting === 'string' && b.greeting.trim().slice(0, 200)) || `Hi! I'm ${name}. Ask me anything.`;
   const instructions = typeof b.instructions === 'string' ? b.instructions.trim().slice(0, 600) : '';
-  return { name, content, greeting, instructions };
+  const description = typeof b.description === 'string' ? b.description.trim().slice(0, 200) : '';
+  const logo = typeof b.logo === 'string' ? b.logo : '';
+  if (logo && !(/^icon:[a-z0-9-]{1,30}:\d{1,2}$/.test(logo) || (logo.length <= 120_000 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo)))) return { error: 'That logo is not valid. Pick an icon or upload a PNG, JPG or WebP picture.' };
+  const typingText = typeof b.typingText === 'string' ? b.typingText.trim().slice(0, 60) : '';
+  const allowFiles = b.allowFiles !== false;
+  return { name, content, greeting, instructions, description, logo, typingText, allowFiles };
 }
 
 const app = express();
@@ -78,12 +83,12 @@ app.post('/api/bots', createLimiter, wrap(async (req, res) => {
 app.get('/api/bots/:slug', wrap(async (req, res) => {
   const s = await bots.doc(req.params.slug).get();
   if (!s.exists) return fail(res, 404, 'Not found');
-  const { name, greeting } = s.data(); res.json({ name, greeting });
+  const { name, greeting, description, logo, typingText, allowFiles } = s.data(); res.json({ name, greeting, description: description || '', logo: logo || '', typingText: typingText || '', allowFiles: allowFiles !== false });
 }));
 
 app.get('/api/bots/:slug/manage', wrap(async (req, res) => {
   const o = await owned(req, res); if (!o) return;
-  const { name, greeting, content, instructions } = o.data; res.json({ slug: req.params.slug, name, greeting, content, instructions: instructions || '' });
+  const { name, greeting, content, instructions, description, logo, typingText, allowFiles } = o.data; res.json({ slug: req.params.slug, name, greeting, content, instructions: instructions || '', description: description || '', logo: logo || '', typingText: typingText || '', allowFiles: allowFiles !== false });
 }));
 app.put('/api/bots/:slug', wrap(async (req, res) => {
   const o = await owned(req, res); if (!o) return;
@@ -98,7 +103,7 @@ app.delete('/api/bots/:slug', wrap(async (req, res) => {
 app.get('/api/my/bots', wrap(async (req, res) => {
   if (!req.uid) return fail(res, 401, 'Sign in first.');
   const snap = await bots.where('ownerUid', '==', req.uid).get();
-  const list = snap.docs.map(d => { const x = d.data(); return { slug: d.id, name: x.name, chats: x.chats || 0, createdAt: x.createdAt?.toMillis?.() || 0 }; });
+  const list = snap.docs.map(d => { const x = d.data(); return { slug: d.id, name: x.name, logo: x.logo || '', chats: x.chats || 0, createdAt: x.createdAt?.toMillis?.() || 0 }; });
   res.json({ bots: list.sort((a, b) => b.createdAt - a.createdAt) });
 }));
 
@@ -243,6 +248,7 @@ app.post('/api/chat/:slug', wrap(async (req, res) => {
   const files = (Array.isArray(req.body?.files) ? req.body.files : [])
     .filter(f => typeof f?.name === 'string' && typeof f.text === 'string').slice(-3)
     .map(f => ({ name: f.name.replace(/[\r\n<>\[\]]/g, ' ').slice(0, 120), text: f.text.slice(0, 30000).replace(/<\/?user_files>/gi, '') }));
+  if (files.length && d.data().allowFiles === false) return fail(res, 403, 'The owner of this chatbot has turned off file uploads.');
   if (files.length && !req.uid) return fail(res, 401, 'Sign in to use files.');
 
   // For signed-in users the saved chat is the history; guests send their own

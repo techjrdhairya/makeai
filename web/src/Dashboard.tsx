@@ -6,8 +6,9 @@ import { signOutUser } from './firebase';
 import { GoogleButton } from './GoogleButton';
 import { Builder, BotForm } from './Builder';
 import { Link, useLocation } from './router';
+import { BotAvatar } from './BotLogo';
 
-type Row = { slug: string; name: string; chats?: number };
+type Row = { slug: string; name: string; chats?: number; logo?: string };
 const tok = (slug: string) => getTokens()[slug];   // chatbots made on this device can be managed without signing in
 
 export function Dashboard() {
@@ -20,7 +21,7 @@ export function Dashboard() {
     setErr('');
     try {
       if (user) { setRows((await api<{ bots: Row[] }>('/api/my/bots')).bots); return; }
-      const found = await Promise.all(Object.keys(getTokens()).map(s => api<{ name: string }>(`/api/bots/${s}`).then(b => ({ slug: s, name: b.name })).catch(() => null)));
+      const found = await Promise.all(Object.keys(getTokens()).map(s => api<{ name: string; logo?: string }>(`/api/bots/${s}`).then(b => ({ slug: s, name: b.name, logo: b.logo })).catch(() => null)));
       setRows(found.filter(Boolean) as Row[]);
     } catch (e: any) { setErr(e.message); setRows([]); }
   }, [user]);
@@ -66,6 +67,7 @@ export function Dashboard() {
       <div className="space-y-3">
         {rows?.map(r => (
           <div key={r.slug} className="make-card p-3.5 flex flex-wrap items-center gap-3">
+            <BotAvatar logo={r.logo} name={r.name} className="h-10 w-10" />
             <div className="min-w-0 flex-1 basis-40">
               <div className="font-bold truncate">{r.name}</div>
               <div className="font-mono text-xs text-slate-500 truncate">{location.host}/{r.slug}{r.chats !== undefined && ` · ${r.chats} ${r.chats === 1 ? 'chat' : 'chats'}`}</div>

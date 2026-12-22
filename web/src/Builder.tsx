@@ -4,12 +4,15 @@ import { api, saveToken, slugify, getTokens, uploadText, BotFile, MAX_TYPED, MAX
 import { extractFile } from './extract';
 import { expandZip } from './zip';
 import { Link, go } from './router';
+import { LogoPicker } from './BotLogo';
 
-export type BotForm = { slug: string; name: string; content: string; greeting: string; instructions?: string };
+export type BotForm = { slug: string; name: string; content: string; greeting: string; instructions?: string; description?: string; logo?: string; typingText?: string; allowFiles?: boolean };
 
 export function Builder({ edit, initial }: { edit?: BotForm; initial?: Partial<BotForm> }) {
   const [name, setName] = useState(edit?.name ?? initial?.name ?? ''); const [slug, setSlug] = useState(''); const [touched, setTouched] = useState(false);
   const [content, setContent] = useState(edit?.content ?? initial?.content ?? ''); const [greeting, setGreeting] = useState(edit?.greeting ?? initial?.greeting ?? '');
+  const [description, setDescription] = useState(edit?.description ?? initial?.description ?? ''); const [logo, setLogo] = useState(edit?.logo ?? initial?.logo ?? '');
+  const [typingText, setTypingText] = useState(edit?.typingText ?? initial?.typingText ?? ''); const [allowFiles, setAllowFiles] = useState(edit?.allowFiles ?? initial?.allowFiles ?? true);
   const [instructions, setInstructions] = useState(edit?.instructions ?? initial?.instructions ?? '');
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [done, setDone] = useState(''); const [copied, setCopied] = useState(false);
   const [free, setFree] = useState<boolean | null>(null);
@@ -63,8 +66,8 @@ export function Builder({ edit, initial }: { edit?: BotForm; initial?: Partial<B
   async function submit() {
     setErr(''); setBusy(true);
     try {
-      if (edit) { await api(`/api/bots/${edit.slug}`, { method: 'PUT', token: getTokens()[edit.slug], body: { name, content, greeting, instructions } }); go('/dashboard'); return; }
-      const d = await api<{ slug: string; editToken: string }>('/api/bots', { method: 'POST', body: { name, slug: finalSlug, content, greeting, instructions } });
+      if (edit) { await api(`/api/bots/${edit.slug}`, { method: 'PUT', token: getTokens()[edit.slug], body: { name, content, greeting, instructions, description, logo, typingText, allowFiles } }); go('/dashboard'); return; }
+      const d = await api<{ slug: string; editToken: string }>('/api/bots', { method: 'POST', body: { name, slug: finalSlug, content, greeting, instructions, description, logo, typingText, allowFiles } });
       saveToken(d.slug, d.editToken);
       const bad: string[] = [];
       for (const f of files.filter(f => f.status === 'ready')) {
@@ -96,7 +99,8 @@ export function Builder({ edit, initial }: { edit?: BotForm; initial?: Partial<B
 
   return (
     <div className="make-card p-5 space-y-4 text-left">
-      <label className="block text-sm font-semibold">Chatbot name
+      <LogoPicker value={logo} onChange={setLogo} name={name} />
+      <label className="block text-sm font-semibold">Chatbot title
         <input className="make-input mt-1.5" value={name} onChange={e => setName(e.target.value)} placeholder="Good" maxLength={60} />
       </label>
       <label className="block text-sm font-semibold">Link
@@ -105,6 +109,11 @@ export function Builder({ edit, initial }: { edit?: BotForm; initial?: Partial<B
           <input className="make-input font-mono min-w-0 flex-1" value={finalSlug} disabled={!!edit} onChange={e => { setTouched(true); setSlug(slugify(e.target.value)); }} placeholder="good" />
         </div>
         {!edit && finalSlug.length >= 3 && free !== null && <span className={`text-xs font-medium ${free ? 'text-emerald-600' : 'text-rose-600'}`}>{free ? 'Available' : 'Not available'}</span>}
+      </label>
+      <label className="block text-sm font-semibold">Chatbot description <span className="font-normal text-slate-500">(optional)</span>
+        <textarea className="make-input mt-1.5 h-16 py-2.5 resize-y" value={description} onChange={e => setDescription(e.target.value)} maxLength={200}
+          placeholder="One or two lines shown under the title, e.g. Ask me anything about Class 6 Social Science." />
+        <span className="text-xs font-normal text-slate-500">{description.length} / 200</span>
       </label>
       <label className="block text-sm font-semibold">What should it know?
         <textarea className="make-input mt-1.5 h-44 py-2.5 resize-y" value={content} onChange={e => setContent(e.target.value)} maxLength={MAX_TYPED}
@@ -136,6 +145,14 @@ export function Builder({ edit, initial }: { edit?: BotForm; initial?: Partial<B
       <label className="block text-sm font-semibold">How should it behave? <span className="font-normal text-slate-500">(optional)</span>
         <textarea className="make-input mt-1.5 h-20 py-2.5 resize-y" value={instructions} onChange={e => setInstructions(e.target.value)} maxLength={600}
           placeholder="e.g. You are a friendly tutor for Class 6 students. Explain in simple words with examples." />
+      </label>
+      <label className="block text-sm font-semibold">Message while the bot is working <span className="font-normal text-slate-500">(optional)</span>
+        <input className="make-input mt-1.5" value={typingText} onChange={e => setTypingText(e.target.value)} placeholder="Typing…" maxLength={60} />
+        <span className="text-xs font-normal text-slate-500">Shown while the answer is on its way, e.g. “Checking the textbook…”</span>
+      </label>
+      <label className="flex items-start gap-3 text-sm cursor-pointer">
+        <input type="checkbox" className="mt-1 h-4 w-4 accent-indigo-600" checked={allowFiles} onChange={e => setAllowFiles(e.target.checked)} />
+        <span><span className="font-semibold">Let visitors attach files</span><br /><span className="text-xs text-slate-500">Signed-in visitors can send a file (PDF, Word, text, image) with their question. Turn this off to hide the attach button.</span></span>
       </label>
       <label className="block text-sm font-semibold">Greeting <span className="font-normal text-slate-500">(optional)</span>
         <input className="make-input mt-1.5" value={greeting} onChange={e => setGreeting(e.target.value)} placeholder="Hi! Ask me anything." maxLength={200} />
