@@ -16,12 +16,13 @@ const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const SEAL = crypto.createHash('sha256').update(process.env.KEY_SECRET || sa.private_key || 'makeai').digest();
 const seal = text => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', SEAL, iv); const enc = Buffer.concat([c.update(text, 'utf8'), c.final()]); return [iv, c.getAuthTag(), enc].map(b => b.toString('base64')).join('.'); };
 const unseal = packed => { try { const [iv, tag, enc] = packed.split('.').map(x => Buffer.from(x, 'base64')); const d = crypto.createDecipheriv('aes-256-gcm', SEAL, iv); d.setAuthTag(tag); return Buffer.concat([d.update(enc), d.final()]).toString('utf8'); } catch { return null; } };
-const KEY_SHAPE = /^[A-Za-z0-9_-]{20,120}$/;
+const KEY_SHAPE = /^[A-Za-z0-9._~+=-]{20,200}$/;                       // old keys look like AIza..., newer ones can contain dots
+const tidyKey = k => (typeof k === 'string' ? k.trim().replace(/^["'`]+|["'`]+$/g, '').trim() : '');   // forgives quotes and spaces from copy-paste
 /** Asks Google whether the key works before it is saved. Returns an error text, or '' when fine. */
 async function keyProblem(key) {
-  if (typeof key !== 'string' || !KEY_SHAPE.test(key.trim())) return 'That does not look like a Gemini API key. Copy it from Google AI Studio.';
+  if (!KEY_SHAPE.test(key = tidyKey(key))) return 'That does not look like a Gemini API key. Copy it from Google AI Studio.';
   try {
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key.trim() } });
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key } });
     if (r.ok) return '';
     if (r.status === 400 || r.status === 403) return 'Google says this API key is not valid. Check that you copied all of it, and that the Gemini API is enabled for it.';
     if (r.status === 429) return '';                       // key is real, just busy right now
@@ -89,7 +90,7 @@ app.get('/api/check-slug/:slug', wrap(async (req, res) => {
 app.post('/api/bots', createLimiter, wrap(async (req, res) => {
   const b = cleanBot(req.body); if (b.error) return fail(res, 400, b.error);
   const slug = req.body.slug;
-  const keyText = typeof req.body.geminiKey === 'string' ? req.body.geminiKey.trim() : '';
+  const keyText = tidyKey(req.body.geminiKey);
   if (!keyText) return fail(res, 400, 'Add your Gemini API key. Your chatbot uses it to answer, so the usage is on your Google quota.');
   const bad = await keyProblem(keyText); if (bad) return fail(res, 400, bad);
   if (!validSlug(slug)) return fail(res, 400, 'That link is not allowed. Use 3–40 letters, numbers or dashes.');
@@ -116,7 +117,7 @@ app.get('/api/bots/:slug/manage', wrap(async (req, res) => {
 app.put('/api/bots/:slug', wrap(async (req, res) => {
   const o = await owned(req, res); if (!o) return;
   const b = cleanBot(req.body); if (b.error) return fail(res, 400, b.error);
-  const keyText = typeof req.body.geminiKey === 'string' ? req.body.geminiKey.trim() : '';
+  const keyText = tidyKey(req.body.geminiKey);
   if (keyText) { const bad = await keyProblem(keyText); if (bad) return fail(res, 400, bad); Object.assign(b, { geminiKey: seal(keyText), keyLast4: keyText.slice(-4) }); }
   else if (!o.data.geminiKey) return fail(res, 400, 'Add your Gemini API key. Your chatbot needs it to answer.');
   await o.ref.update(b); res.json({ slug: req.params.slug });
@@ -375,7 +376,7 @@ app.post('/api/extract', rateLimit({ windowMs: 3600_000, limit: 40, message: lim
     // Scans and photos are read with the chatbot owner's key: the chatbot's own (owner, or a signed-in visitor) or the key typed in the builder
     const slug = req.get('x-bot-slug');
     if (slug) { const s = await bots.doc(slug).get(), b = s.exists && s.data(); if (b && b.geminiKey && (isOwner(b, req) || (req.uid && b.allowFiles !== false))) key = unseal(b.geminiKey); }
-    else if (KEY_SHAPE.test(req.get('x-gemini-key') || '')) key = req.get('x-gemini-key');
+    else if (KEY_SHAPE.test(tidyKey(req.get('x-gemini-key')))) key = tidyKey(req.get('x-gemini-key'));
     if (!key) return fail(res, 400, slug ? 'Sign in to use scanned PDFs and photos in this chatbot.' : 'Add your Gemini API key first, so scans and photos can be read.');
     const prompt = ext === 'pdf'
       ? 'Transcribe all readable text from this document as plain text. Keep headings, lists and tables readable. Do not summarise, translate or add commentary.'

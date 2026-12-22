@@ -177,7 +177,7 @@ export function Builder({ edit, initial }: { edit?: BotForm; initial?: Partial<B
         <input className="make-input mt-1.5" value={greeting} onChange={e => setGreeting(e.target.value)} placeholder="Hi! Ask me anything." maxLength={200} />
       </label>
       {err && <p className="text-sm text-rose-600" role="alert">{err}</p>}
-      <button className="make-btn make-btn-gradient w-full" disabled={busy || working || pendingChars > MAX_FILE_TEXT || (!edit?.hasKey && geminiKey.trim().length < 20) || !name.trim() || finalSlug.length < 3 || (content.trim().length < 20 && !hasFiles) || (!edit && free === false)} onClick={submit}>
+      <button className="make-btn make-btn-gradient w-full" disabled={busy || working || pendingChars > MAX_FILE_TEXT || (!edit?.hasKey && geminiKey.trim().length < 15) || !name.trim() || finalSlug.length < 3 || (content.trim().length < 20 && !hasFiles) || (!edit && free === false)} onClick={submit}>
         {busy ? (files.some(f => f.status === 'sending') ? 'Adding files…' : 'Saving…') : edit ? 'Save changes' : 'Publish chatbot'}
       </button>
     </div>
