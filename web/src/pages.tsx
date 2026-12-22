@@ -95,7 +95,7 @@ export function Features() {
 
 const faqs: [string, string][] = [
   ['Do I need an account?', 'No. You can create and publish a chatbot as a guest. Sign in with Google to edit or delete it from any device. Chatbots made on this browser move into your account when you sign in.'],
-  ['How long can the content be?', 'Up to 150,000 characters, roughly 25,000 words. Type or paste it, or upload PDF, Word, text, image or ZIP files (up to 250 MB each) and the AI reads them for you. Clearer content gives better answers.'],
+  ['How long can the content be?', 'The text box takes up to 200,000 characters. Files are separate: upload PDF, Word, text, image or ZIP files (up to 250 MB each) and the AI reads them for you, up to 5,000,000 characters of file text per chatbot (millions of words). Clearer content gives better answers.'],
   ['What happens if the answer is not in my content?', 'The chatbot says it does not know and suggests contacting you. It is told to answer only from what you wrote.'],
   ['Which links are available?', 'Use 3 to 40 letters, numbers or dashes. A few words such as create, dashboard, help and api are reserved for the site itself.'],
   ['How do I put it on my website?', 'Open My chatbots and tap the embed icon. Paste the copied code into your page.'],

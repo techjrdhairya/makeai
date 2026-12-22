@@ -35,7 +35,7 @@ If chats fail, open `https://YOUR-API.onrender.com/api/diag` in a browser: it sh
 
 ## Learning from files
 `POST /api/extract` reads uploads: text files in the browser, Word with mammoth, PDFs and images with Gemini (also reads scans). Files up to 250 MB (and ZIPs up to 250 MB, streamed in the browser). PDFs, Word and text are read in the browser; only scanned PDFs and photos (max 14 MB, Gemini limit) use this endpoint.
-Files are not stored. Only the text you keep in the chatbot's content box is saved. (Backblaze B2 is only needed if you later want to keep the original files.)
+The text box (up to 200,000 characters) is saved on the chatbot. Text read from files is NOT put in the box: the browser sends it (`POST /api/bots/:slug/files`, in slices) and the server saves it in ~3,000 character pieces under `bots/{slug}/chunks` (up to 5,000,000 characters per chatbot, 100 files). Each chat question gets all of it while the files total under 150,000 characters, otherwise the best-matching pieces plus the start of every file. Owners can list and remove files when editing (`GET/DELETE /api/bots/:slug/files`). The original files themselves are not stored.
 
 ## Published chatbot pages
 `/<name>` is a standalone page: no MakeAI header or menu, its own tab title and icon (bot's first letter), light/dark switch, and a small "Made with MakeAI" credit.

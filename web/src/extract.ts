@@ -2,7 +2,7 @@ import { API } from './api';
 
 export const MAX_FILE = 250 * 1024 * 1024;     // per file / zip
 const SERVER_MAX = 14 * 1024 * 1024;           // what Gemini can take in one request (scanned PDFs, photos)
-const CAP = 150000;                              // characters a chatbot can hold
+export const CAP = 5_000_000;                   // characters read from one file (a chatbot holds up to 5,000,000 in total)
 
 async function serverExtract(file: File): Promise<string> {
   if (file.size > SERVER_MAX) throw new Error('Scans and photos over 14 MB are too big for AI reading. Split or shrink it.');
@@ -35,7 +35,7 @@ async function pdfText(file: File): Promise<string> {
 
 async function docxText(file: File): Promise<string> {
   const m: any = await import('mammoth/mammoth.browser.js');
-  return ((await (m.default ?? m).extractRawText({ arrayBuffer: await file.arrayBuffer() })).value as string).trim();
+  return ((await (m.default ?? m).extractRawText({ arrayBuffer: await file.arrayBuffer() })).value as string).trim().slice(0, CAP);
 }
 
 async function shrinkImage(file: File): Promise<File> {
@@ -53,7 +53,7 @@ async function shrinkImage(file: File): Promise<File> {
 export async function extractFile(file: File): Promise<string> {
   if (file.size > MAX_FILE) throw new Error('Larger than 250 MB');
   const n = file.name.toLowerCase();
-  if (/\.(txt|md|csv|json|html?)$/.test(n) || file.type.startsWith('text/')) return (await file.slice(0, 2 * 1024 * 1024).text()).trim();
+  if (/\.(txt|md|csv|json|html?)$/.test(n) || file.type.startsWith('text/')) return (await file.slice(0, 16 * 1024 * 1024).text()).trim().slice(0, CAP);
   if (n.endsWith('.docx')) return docxText(file);
   if (n.endsWith('.pdf')) return pdfText(file);
   if (/\.(png|jpe?g|webp)$/.test(n)) return serverExtract(await shrinkImage(file));

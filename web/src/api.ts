@@ -29,3 +29,17 @@ export function startKeepAlive() {
 export const getTokens = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem('makeai_tokens') || '{}'); } catch { return {}; } };
 export const saveToken = (slug: string, t: string) => { try { localStorage.setItem('makeai_tokens', JSON.stringify({ ...getTokens(), [slug]: t })); } catch {} };
 export const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+
+export type BotFile = { id: string; name: string; chars: number; truncated?: boolean };
+export const MAX_TYPED = 200_000;            // characters in the text box
+export const MAX_FILE_TEXT = 5_000_000;      // characters of file text per chatbot
+/** Send the text read from a file to the chatbot (in slices of 900,000 characters). It is stored out of sight, not in the text box. */
+export async function uploadText(slug: string, name: string, text: string, token: string | undefined, onProgress?: (pct: number) => void): Promise<{ truncated: boolean }> {
+  const STEP = 900_000; let id: string | undefined, truncated = false;
+  for (let i = 0; i < text.length; i += STEP) {
+    const d = await api<{ id: string; truncated: boolean }>(`/api/bots/${slug}/files`, { method: 'POST', token, body: { id, name, text: text.slice(i, i + STEP) } });
+    id = d.id; truncated = truncated || d.truncated; onProgress?.(Math.min(100, Math.round((i + STEP) / text.length * 100)));
+    if (d.truncated) break;
+  }
+  return { truncated };
+}
