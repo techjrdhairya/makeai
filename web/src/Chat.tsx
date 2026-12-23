@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { Menu, Paperclip, Send, Trash2, X } from 'lucide-react';
+import { Check, Menu, Paperclip, Pencil, Send, Trash2, X } from 'lucide-react';
 import { BotAvatar, faviconFor } from './BotLogo';
 import { authErrorText, botAuth, finishRedirect, signInGoogle } from './firebase';
 import { GoogleIcon } from './GoogleButton';
@@ -37,6 +37,7 @@ export function Chat({ slug, embed = false }: { slug: string; embed?: boolean })
   const handoff = useLibraryHandoff(auth);                 // inside the eSchool Library iframe: wait briefly for its sign-in
   const [menu, setMenu] = useState(false); const [chats, setChats] = useState<{ id: string; title: string }[]>([]);
   const [pending, setPending] = useState<File | null>(null); const [note, setNote] = useState('');
+  const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
   const chatId = useRef<string | undefined>(undefined);
   const files = useRef<FileRef[]>([]);                    // the last 3 files of the open chat
   const uid = useRef<string | undefined>(undefined);
@@ -92,6 +93,16 @@ export function Chat({ slug, embed = false }: { slug: string; embed?: boolean })
       setMsgs([...greet(), ...d.messages]); setMenu(false);
     } catch (e: any) { setNote(e.message); }
     setBusy(false);
+  }
+
+  async function renameChat() {
+    if (!renaming) return;
+    const title = renaming.title.trim();
+    if (!title) return setNote('Type a name for the chat.');
+    try {
+      const d = await api<{ title: string }>(`${base}/chats/${renaming.id}`, { method: 'PATCH', auth, body: { title } });
+      setChats(cs => cs.map(c => (c.id === renaming.id ? { ...c, title: d.title } : c))); setRenaming(null); setNote('');
+    } catch (e: any) { setNote(e.message); }
   }
 
   async function removeChat(id: string) {
@@ -182,11 +193,21 @@ export function Chat({ slug, embed = false }: { slug: string; embed?: boolean })
             <p className="text-xs text-slate-500">Your last 10 chats are saved. Starting an 11th removes the oldest.</p>
             {chats.map(c => (
               <div key={c.id} className="flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700">
+                {renaming?.id === c.id ? <>
+                  <input autoFocus className="make-input !py-1.5 !text-base flex-1 min-w-0 m-1" value={renaming.title} maxLength={60} aria-label="Chat name"
+                    onChange={e => setRenaming({ id: c.id, title: e.target.value })}
+                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); renameChat(); } if (e.key === 'Escape') setRenaming(null); }} />
+                  <button type="button" aria-label="Save name" className="p-2.5 text-emerald-600" onClick={renameChat}><Check className="h-4 w-4" /></button>
+                  <button type="button" aria-label="Cancel" className="p-2.5 text-slate-400" onClick={() => { setRenaming(null); setNote(''); }}><X className="h-4 w-4" /></button>
+                </> : <>
                 <button type="button" className="flex-1 min-w-0 truncate text-left px-3 py-2.5 text-sm" onClick={() => openChat(c.id)}>{c.title}</button>
+                <button type="button" aria-label="Rename chat" className="p-2.5 text-slate-400 hover:text-indigo-600" onClick={() => { setNote(''); setRenaming({ id: c.id, title: c.title }); }}><Pencil className="h-4 w-4" /></button>
                 <button type="button" aria-label="Delete chat" className="p-2.5 text-slate-400 hover:text-rose-600" onClick={() => removeChat(c.id)}><Trash2 className="h-4 w-4" /></button>
+                </>}
               </div>
             ))}
             {!chats.length && <p className="text-sm text-slate-500">No saved chats yet.</p>}
+            {note && menu && <p className="text-xs text-rose-600" role="alert">{note}</p>}
             <div className="pt-3 text-xs text-slate-500 flex items-center justify-between gap-2">
               <span className="truncate">{user.email}</span>
               <button type="button" className="make-btn make-btn-secondary" onClick={() => auth.signOut()}>Sign out</button>

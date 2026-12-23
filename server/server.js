@@ -180,6 +180,13 @@ app.get('/api/bots/:slug/chats/:id', needUser, wrap(async (req, res) => {
   if (!d || !d.exists) return fail(res, 404, 'Chat not found');
   res.json({ id: d.id, messages: d.data().messages });
 }));
+app.patch('/api/bots/:slug/chats/:id', needUser, wrap(async (req, res) => {      // rename; keeps its place in the list
+  const title = typeof req.body?.title === 'string' ? req.body.title.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+  if (!title) return fail(res, 400, 'Type a name for the chat.');
+  const d = validId(req.params.id) && await userChats(req.params.slug, req.uid).doc(req.params.id).get();
+  if (!d || !d.exists) return fail(res, 404, 'Chat not found');
+  await d.ref.update({ title }); res.json({ ok: true, title });
+}));
 app.delete('/api/bots/:slug/chats/:id', needUser, wrap(async (req, res) => {
   if (validId(req.params.id)) await userChats(req.params.slug, req.uid).doc(req.params.id).delete();
   res.json({ ok: true });
