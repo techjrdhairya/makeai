@@ -393,6 +393,7 @@ app.post('/api/extract', rateLimit({ windowMs: 3600_000, limit: 40, message: lim
 app.use((err, _req, res, _next) => { if (err.type === 'entity.too.large') return fail(res, 413, 'That is too large (scans and photos max 14 MB, text box max 200,000 characters).'); console.error(err); res.status(500).json({ error: 'Server error. Please try again.' }); });
 
 app.listen(process.env.PORT || 8787, () => {
+
   console.log('MakeAI API ready');
   const self = process.env.KEEP_ALIVE_URL || process.env.RENDER_EXTERNAL_URL;     // Render free plan sleeps after ~15 min idle
   if (self) { const t = setInterval(() => fetch(`${self}/api/health`).then(r => console.log('[keep-alive]', r.status)).catch(e => console.warn('[keep-alive]', e.message)), 14 * 60_000); t.unref?.(); }

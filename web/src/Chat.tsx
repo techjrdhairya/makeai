@@ -6,6 +6,7 @@ import { authErrorText, botAuth, finishRedirect, signInGoogle } from './firebase
 import { GoogleIcon } from './GoogleButton';
 import { driveToken, forgetDrive, readFromDrive, saveToDrive } from './drive';
 import { extractFile } from './extract';
+import { useLibraryHandoff } from './eschool';
 import { api } from './api';
 import { Link } from './router';
 import { ThemeToggle } from './theme';
@@ -33,6 +34,7 @@ export function Chat({ slug, embed = false }: { slug: string; embed?: boolean })
   const end = useRef<HTMLDivElement>(null);
   const auth = useMemo(() => botAuth(slug), [slug]);
   const [user, setUser] = useState<User | null>(null);
+  const handoff = useLibraryHandoff(auth);                 // inside the eSchool Library iframe: wait briefly for its sign-in
   const [menu, setMenu] = useState(false); const [chats, setChats] = useState<{ id: string; title: string }[]>([]);
   const [pending, setPending] = useState<File | null>(null); const [note, setNote] = useState('');
   const chatId = useRef<string | undefined>(undefined);
@@ -160,7 +162,8 @@ export function Chat({ slug, embed = false }: { slug: string; embed?: boolean })
         <Link to="/" className="make-btn make-btn-gradient">Make your own</Link>
       </div></div></div>
   );
-  const gate = !bot.ready ? 'This chatbot is not ready yet. Its owner needs to add a Gemini API key.' : bot.needSignIn && authReady && !user ? 'signin' : '';
+  const waiting = handoff && !user;
+  const gate = !bot.ready ? 'This chatbot is not ready yet. Its owner needs to add a Gemini API key.' : bot.needSignIn && authReady && !user ? (waiting ? 'wait' : 'signin') : '';
   return (
     <div className={`fixed inset-0 bg-white dark:bg-slate-900 ${embed ? '' : 'sm:bg-slate-100 sm:dark:bg-slate-950 lg:p-5'}`}>
       <div className={`mx-auto h-full flex flex-col bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 ${embed ? 'max-w-none' : 'sm:max-w-2xl lg:max-w-3xl xl:max-w-4xl sm:border-x lg:border lg:rounded-2xl lg:shadow-xl overflow-hidden'}`}>
@@ -170,6 +173,7 @@ export function Chat({ slug, embed = false }: { slug: string; embed?: boolean })
           {!embed && <ThemeToggle />}
           {user
             ? <button type="button" className="make-btn make-btn-ghost shrink-0" aria-label="My chats" onClick={() => setMenu(!menu)}>{menu ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
+            : waiting ? <span className="text-xs text-slate-500 shrink-0" role="status">Signing you in…</span>
             : <button type="button" className="make-btn make-btn-secondary shrink-0" onClick={signIn}><GoogleIcon />Sign in</button>}
         </header>
         {menu && user && (
@@ -190,7 +194,8 @@ export function Chat({ slug, embed = false }: { slug: string; embed?: boolean })
           </div>
         )}
         {gate === 'signin' && <div className="flex-1 grid place-items-center p-6 text-center"><div className="max-w-xs"><p className="font-semibold">Sign in to chat</p><p className="text-sm text-slate-500 mt-1 mb-4">Sign in with Google to start. Your chats are saved for you.</p><button type="button" className="make-btn make-btn-primary w-full" onClick={signIn}><GoogleIcon />Sign in with Google</button>{note && <p className="text-xs text-rose-600 mt-2" role="alert">{note}</p>}</div></div>}
-        {gate && gate !== 'signin' && <div className="flex-1 grid place-items-center p-6 text-center text-sm text-slate-500">{gate}</div>}
+        {gate === 'wait' && <div className="flex-1 grid place-items-center p-6 text-center text-sm text-slate-500" role="status">Signing you in…</div>}
+        {gate && gate !== 'signin' && gate !== 'wait' && <div className="flex-1 grid place-items-center p-6 text-center text-sm text-slate-500">{gate}</div>}
         <div className={gate || (menu && user) ? 'hidden' : 'flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4 space-y-3 sm:space-y-4'}>
           {msgs.map((m, i) => (
             <div key={i} className={m.role === 'user' ? 'flex justify-end' : 'flex'}>
@@ -211,7 +216,7 @@ export function Chat({ slug, embed = false }: { slug: string; embed?: boolean })
             <input className="make-input !text-base" value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); send(); } }} placeholder="Type a message" maxLength={1000} enterKeyHint="send" />
             <button type="button" className="make-btn make-btn-primary shrink-0" aria-label="Send" onClick={send} disabled={busy || (!text.trim() && !pending)}><Send className="h-4 w-4" /></button>
           </div>
-          <p className="text-center text-[11px] text-slate-400 mt-1.5 [@media(max-height:520px)]:hidden">Made with <a href="/" target="_blank" rel="noopener" className="font-semibold hover:text-indigo-600">MakeAI</a></p>
+          {!embed && <p className="text-center text-[11px] text-slate-400 mt-1.5 [@media(max-height:520px)]:hidden">Made with <a href="/" target="_blank" rel="noopener" className="font-semibold hover:text-indigo-600">MakeAI</a></p>}
         </div>
       </div>
     </div>
